@@ -148,20 +148,6 @@ Run `dist\DAS Keyboard Setup.exe`. No administrator rights are needed. It instal
 
 The Classic to Unicode converter lives in its own repository, [ansi2unicode](https://github.com/thisisarnabdas/ansi2unicode), and is included here as the `vendor/ansi2unicode` git submodule. To plug in converter changes, update that repository, then update the submodule pointer in this repo and rebuild.
 
-## Versioning and CI
-
-DAS Keyboard is at version 1.0. Each code change advances the version by one step:
-
-`1.0 -> 1.1 -> ... -> 1.9 -> 2.0 -> 2.1 -> ... -> 2.9 -> 3.0`
-
-Documentation-only changes do not bump the version and do not trigger GitHub CI. Before committing a keyboard code change, run:
-
-```xonsh
-.venv\Scripts\python.exe scripts\bump_version.py
-```
-
-GitHub Actions runs tests and pyflakes on Windows when code changes. Changes limited to Markdown, `docs/` or `LICENSE` are ignored by CI.
-
 ## License and credits
 
 DAS Keyboard is licensed under the AGPL-3.0-or-later. See [LICENSE](LICENSE). Copyright Arnab Das 2026.
