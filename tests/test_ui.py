@@ -360,7 +360,7 @@ else:
             self.assertEqual(controller.theme.key, "light")
             self.assertEqual((controller.pill.x(), controller.pill.y()), (200, 150))
 
-        def test_badge_click_opens_glass_popup_and_row_click_switches_mode(self):
+        def test_badge_click_opens_mode_popup_and_row_click_switches_mode(self):
             controller = self.make_controller()
             pill, popup = controller.pill, controller.popup
             QTest.mouseClick(
