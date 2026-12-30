@@ -1,0 +1,109 @@
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "LICENSE"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Decide release version
+        id: version
+        shell: bash
+        run: |
+          CURRENT=$(python -c "import sys; sys.path.insert(0, 'scripts'); import bump_version; print(bump_version.current_version())")
+          HEAD_SHA=$(git rev-parse HEAD)
+          if git rev-parse -q --verify "refs/tags/v${CURRENT}" >/dev/null; then
+            TAG_SHA=$(git rev-list -n 1 "refs/tags/v${CURRENT}")
+            if [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${TAG_SHA}" != "${HEAD_SHA}" ]; then
+              python scripts/bump_version.py
+              VERSION=$(python -c "import sys; sys.path.insert(0, 'scripts'); import bump_version; print(bump_version.current_version())")
+              echo "bumped=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "Version ${CURRENT} is already tagged at this commit; nothing to release."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          else
+            VERSION=$CURRENT
+            echo "bumped=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Releasing version ${VERSION}"
+
+      - name: Install dependencies
+        if: steps.version.outputs.skip != 'true'
+        shell: bash
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Lint
+        if: steps.version.outputs.skip != 'true'
+        shell: bash
+        run: python -m pyflakes das_keyboard tests installer main.py scripts
+
+      - name: Test
+        if: steps.version.outputs.skip != 'true'
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -v
+
+      - name: Build app, uninstaller and installer
+        if: steps.version.outputs.skip != 'true'
+        shell: bash
+        run: |
+          python -m PyInstaller --noconfirm --clean "DAS Keyboard.spec"
+          python -m PyInstaller --noconfirm --clean --distpath build_installer/dist_uninstaller --workpath build_installer/work_uninstaller installer/uninstall.spec
+          python -m PyInstaller --noconfirm --clean --distpath dist --workpath build_installer/work_setup installer/setup.spec
+
+      - name: Commit version bump
+        if: steps.version.outputs.skip != 'true' && steps.version.outputs.bumped == 'true'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add das_keyboard/__init__.py das_keyboard/backend.py installer/setup_app.py installer/uninstall_ui.py version_info.txt installer/setup_version_info.txt installer/uninstaller_version_info.txt README.md
+          git commit -m "Bump version to ${VERSION}"
+          git push origin HEAD:main
+
+      - name: Publish release
+        if: steps.version.outputs.skip != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          TAG="v${VERSION}"
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "Tag ${TAG} already exists; skipping release."
+            exit 0
+          fi
+          cp "dist/DAS Keyboard Setup.exe" "DAS Keyboard Setup ${VERSION}.exe"
+          git tag "${TAG}"
+          git push origin "${TAG}"
+          gh release create "${TAG}" "DAS Keyboard Setup ${VERSION}.exe" --title "DAS Keyboard ${VERSION}" --generate-notes

@@ -85,7 +85,24 @@ def set_version(version: str) -> str:
         )
     readme = ROOT / "README.md"
     if readme.is_file():
-        _replace_one(readme, r"^Version [0-9.]+\.", f"Version {version}.")
+        text = readme.read_text(encoding="utf-8")
+        text, badge_count = re.subn(
+            r"badge/version-[0-9]+\.[0-9]+-",
+            f"badge/version-{version}-",
+            text,
+            count=1,
+        )
+        text, line_count = re.subn(
+            r"(?m)(\*\*)?Version [0-9]+\.[0-9]+\.(\*\*)?",
+            lambda match: (
+                f"{match.group(1) or ''}Version {version}.{match.group(2) or ''}"
+            ),
+            text,
+            count=1,
+        )
+        if badge_count != 1 or line_count != 1:
+            raise RuntimeError(f"could not update version in {readme}")
+        readme.write_text(text, encoding="utf-8")
     return old
 
 
