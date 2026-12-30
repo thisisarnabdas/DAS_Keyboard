@@ -90,9 +90,9 @@ def run_self_test(report_path: str | None = None) -> int:
             import zipfile
 
             from .converter_logic import convert_file_ui
-            from vendor.converter.api import FONT_DIR as CONVERTER_FONT_DIR
+            from .paths import ansi2unicode_fonts_dir
 
-            font_dir = Path(CONVERTER_FONT_DIR)
+            font_dir = ansi2unicode_fonts_dir()
             fonts_ok = all(
                 (font_dir / name).is_file()
                 for name in (

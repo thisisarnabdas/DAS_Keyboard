@@ -27,7 +27,7 @@ interface, and a small set of external tools and packaging files.
 | `global_hook.py` | Win32 low-level keyboard hook and batched `SendInput` worker. |
 | `autostart.py` | `HKCU\...\Run` registration helpers. |
 | `single_instance.py` | Windows named mutex guard that exits a second app launch before any UI or hook starts. |
-| `converter_logic.py` | Forward text/PDF/DOCX conversion adapter around the bundled `converter` 0.6.2 package. |
+| `converter_logic.py` | Forward text/PDF/DOCX conversion adapter around the bundled `ansi2unicode` submodule. |
 | `voice.py` | Offline Bengali microphone capture and TinyASR `bn` recognition. |
 | `paths.py` | Bundled resource path resolution for source and frozen builds. |
 | `theme.py` | Material 3 color schemes, typography, icons, elevation and tray icon helpers. |
@@ -55,11 +55,11 @@ interface, and a small set of external tools and packaging files.
 ### Data and assets
 
 - `assets/fonts/`: bundled Sthiti font family for Classic layout text.
-- `vendor/converter/fonts/`: bundled Noto Serif Bengali W94 family, default Unicode Bengali font in the app and embedded in converter output.
+- `vendor/ansi2unicode/ansi2unicode/fonts/`: bundled Noto Serif Bengali W94 family, default Unicode Bengali font in the app and embedded in converter output; fonts are packaged at `ansi2unicode/fonts/` in frozen builds.
 - `assets/layouts/`: bundled runtime layout XML files; the app always loads these and does
   not check external layout folders.
 - `assets/das_bird.png`, `assets/das_keyboard.ico`: supplied bird branding.
-- `vendor/`: bundled `converter` 0.6.2 package (`vendor/converter/`) with Noto Serif Bengali W94 fonts and OFL license, TinyASR runtime/models (`vendor/tinyasr/`) and licenses. The installer registers both Sthiti and Noto Serif Bengali W94 per-user for other apps.
+- `vendor/`: `ansi2unicode` separate repository mounted as the `vendor/ansi2unicode` git submodule (with Noto Serif Bengali W94 fonts and OFL license), TinyASR runtime/models (`vendor/tinyasr/`) and licenses. The installer registers both Sthiti and Noto Serif Bengali W94 per-user for other apps.
 - `installer/`: installer and uninstaller logic, shared PySide6 Material 3 installer UI widgets and per-user font registration helpers.
 - `tests/`: unittest suite; run with `python -m unittest discover -s tests -v`.
 
@@ -73,7 +73,7 @@ interface, and a small set of external tools and packaging files.
    the pill, menu, tray and saved settings.
 
 The converter runs text conversion synchronously with a 110 ms debounce. PDF/DOCX file
-conversion runs in a background thread, and the bundled `vendor/converter` package and
+conversion runs in a background thread, and the `vendor/ansi2unicode` submodule library and
 PyMuPDF load only when needed.
 
 Voice typing refreshes PortAudio and selects the default microphone through

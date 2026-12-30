@@ -1,0 +1,3 @@
+[submodule "vendor/ansi2unicode"]
+	path = vendor/ansi2unicode
+	url = https://github.com/thisisarnabdas/ansi2unicode.git

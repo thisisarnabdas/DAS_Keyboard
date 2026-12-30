@@ -24,7 +24,7 @@ from installer.font_install import (
 
 ROOT = Path(__file__).resolve().parent.parent
 FONT_DIR = ROOT / "assets" / "fonts"
-UNICODE_FONT_DIR = ROOT / "vendor" / "converter" / "fonts"
+UNICODE_FONT_DIR = ROOT / "vendor" / "ansi2unicode" / "ansi2unicode" / "fonts"
 FONT_NAMES = tuple(FONT_FILES.values())
 UNICODE_FONT_NAMES = tuple(UNICODE_FONT_FILES.values())
 
@@ -177,26 +177,26 @@ class FontInstallerTests(unittest.TestCase):
         direct = self.source.parent / "direct"
         shutil.copytree(self.source, direct / "assets" / "fonts")
         shutil.copytree(
-            self.unicode_source, direct / "vendor" / "converter" / "fonts"
+            self.unicode_source, direct / "ansi2unicode" / "fonts"
         )
         self.assertEqual(locate_fonts_dir(direct), direct / "assets" / "fonts")
         self.assertEqual(
             locate_unicode_fonts_dir(direct),
-            direct / "vendor" / "converter" / "fonts",
+            direct / "ansi2unicode" / "fonts",
         )
 
         frozen = self.source.parent / "frozen"
         shutil.copytree(self.source, frozen / "_internal" / "assets" / "fonts")
         shutil.copytree(
             self.unicode_source,
-            frozen / "_internal" / "vendor" / "converter" / "fonts",
+            frozen / "_internal" / "ansi2unicode" / "fonts",
         )
         self.assertEqual(
             locate_fonts_dir(frozen), frozen / "_internal" / "assets" / "fonts"
         )
         self.assertEqual(
             locate_unicode_fonts_dir(frozen),
-            frozen / "_internal" / "vendor" / "converter" / "fonts",
+            frozen / "_internal" / "ansi2unicode" / "fonts",
         )
 
         empty = self.source.parent / "empty"

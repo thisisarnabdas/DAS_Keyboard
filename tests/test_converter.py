@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Tests for the bundled converter 0.6.2 text and document conversion."""
+"""Integration tests for the bundled ansi2unicode adapter and conversion."""
 
 from __future__ import annotations
 

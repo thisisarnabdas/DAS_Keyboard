@@ -20,7 +20,7 @@ from PySide6.QtGui import (
     QPixmap,
 )
 
-from .paths import asset_path, vendor_path
+from .paths import ansi2unicode_fonts_dir, asset_path
 
 # Material 3 shape scale
 SHAPE_EXTRA_SMALL = 4.0
@@ -308,7 +308,7 @@ def register_bundled_fonts() -> None:
             families = QFontDatabase.applicationFontFamilies(font_id)
             if families:
                 _CLASSIC_FAMILY = families[0]
-    unicode_dir = vendor_path("converter/fonts")
+    unicode_dir = ansi2unicode_fonts_dir()
     for name in (
         "NotoSerifBengaliW94-Regular.ttf",
         "NotoSerifBengaliW94-Bold.ttf",

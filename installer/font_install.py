@@ -57,8 +57,8 @@ def locate_unicode_fonts_dir(app_dir: Path) -> Path:
 
     app_dir = Path(app_dir)
     for candidate in (
-        app_dir / "vendor" / "converter" / "fonts",
-        app_dir / "_internal" / "vendor" / "converter" / "fonts",
+        app_dir / "ansi2unicode" / "fonts",
+        app_dir / "_internal" / "ansi2unicode" / "fonts",
     ):
         if all(
             (candidate / filename).is_file()

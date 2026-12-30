@@ -3,15 +3,15 @@
 
 a = Analysis(
     ['main.py'],
-    pathex=[],
+    pathex=['vendor/ansi2unicode'],
     binaries=[],
     datas=[
         ('assets/das_bird.png', 'assets'),
         ('assets/das_keyboard.ico', 'assets'),
         ('assets/fonts', 'assets/fonts'),
         ('assets/layouts', 'assets/layouts'),
-        ('vendor/converter/fonts', 'vendor/converter/fonts'),
-        ('vendor/converter/LICENSE', 'vendor/converter'),
+        ('vendor/ansi2unicode/ansi2unicode/fonts', 'ansi2unicode/fonts'),
+        ('vendor/ansi2unicode/LICENSE', 'ansi2unicode'),
         ('vendor/tinyasr', 'vendor/tinyasr'),
     ],
     hiddenimports=[],
