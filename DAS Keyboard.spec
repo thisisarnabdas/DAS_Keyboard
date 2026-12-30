@@ -27,8 +27,11 @@ pyz = PYZ(a.pure)
 # PyInstaller collects several Qt add-on libraries because the full PySide6
 # wheel is installed. DAS Keyboard only uses QtCore, QtGui and QtWidgets on the
 # Windows platform plugin, so drop unused QML, Quick, PDF, OpenGL fallback,
-# network/TLS, image plugin and translation payloads.
+# network/TLS, image plugin and translation payloads. PyMuPDF 2.x also ships
+# layout models and development headers that the converter does not use.
 _DROP_BIN_PREFIXES = (
+    'pymupdf/layout/',
+    'pymupdf/mupdf-devel/',
     'PySide6/Qt6OpenGL.dll',
     'PySide6/Qt6Pdf.dll',
     'PySide6/Qt6Qml.dll',
