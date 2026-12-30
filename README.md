@@ -102,8 +102,8 @@
 > For day to day use, download and run the Windows installer. Building from source takes a few steps.
 
 ```xonsh
-git clone --recursive <repository-url> DAS-Keyboard
-cd DAS-Keyboard
+git clone --recursive https://github.com/thisisarnabdas/DAS_Keyboard.git
+cd DAS_Keyboard
 git submodule update --init --recursive
 py -3.15 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements-build.txt
