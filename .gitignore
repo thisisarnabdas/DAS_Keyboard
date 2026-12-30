@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+build/
+build_installer/
+dist/
+selftest.json
