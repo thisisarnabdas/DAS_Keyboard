@@ -54,7 +54,7 @@ Both Light and Dark Material 3 schemes use the same token names. Default scheme 
 System fonts: Roboto if installed, then Segoe UI Variable, Segoe UI.
 Unicode Bengali: bundled Noto Serif Bengali W94 Regular and Bold, registered privately with Qt as the default Unicode Bengali font for converter output, layout viewer keys and Bengali UI labels. System Noto Sans Bengali, Kalpurush or Nirmala UI remain only as fallback if the bundled font is missing.
 Classic layout: bundled Sthiti Regular, Bold, Italic and Bold Italic TrueType fonts registered privately with Qt for Classic converter text and classic virtual layout keys.
-The installer registers both Noto Serif Bengali W94 and Sthiti in the per-user Windows font folder and registry for other apps; the uninstaller removes both families.
+The installer registers both Noto Serif Bengali W94 and Sthiti system-wide in `C:\Windows\Fonts` and the machine font registry for other apps, and links common office fonts to Noto Serif Bengali W94 for automatic Bengali fallback; the uninstaller removes both families and the font links.
 
 Type roles used:
 

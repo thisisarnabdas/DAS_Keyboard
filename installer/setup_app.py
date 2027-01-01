@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""DAS Keyboard per-user Windows installer."""
+"""DAS Keyboard Windows installer with system-wide font setup."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import winreg
 from pathlib import Path
 
 APP_NAME = "DAS Keyboard"
-APP_VERSION = "1.5"
+APP_VERSION = "1.6"
 APP_PUBLISHER = "Arnab Das"
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\DASKeyboard"
 MARKER = ".das_keyboard_install"

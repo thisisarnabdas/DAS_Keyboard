@@ -204,6 +204,78 @@ class VoiceLogicTests(unittest.TestCase):
             self.assertEqual(typer._stream_rate, 44100)
             typer.close()
 
+    def test_voice_typer_falls_back_to_wasapi_when_mme_fails(self):
+        fake_sd, streams = make_fake_sounddevice(chunks=40)
+        mme = {
+            "index": 0,
+            "hostapi": 0,
+            "name": "Headset (MME)",
+            "max_input_channels": 1,
+            "default_samplerate": 44100.0,
+        }
+        wasapi = {
+            "index": 1,
+            "hostapi": 1,
+            "name": "Headset (WASAPI)",
+            "max_input_channels": 1,
+            "default_samplerate": 48000.0,
+        }
+
+        def query_devices(kind=None):
+            if kind == "input":
+                return dict(mme)
+            return [mme, wasapi]
+
+        original_stream = fake_sd.InputStream
+
+        class FailingMME:
+            def __new__(cls, **kwargs):
+                if kwargs.get("device") == 0:
+                    raise RuntimeError(
+                        "Error opening InputStream: Unanticipated host error "
+                        "[PaErrorCode -9999]: 'Undefined external error.' [MME error 1]"
+                    )
+                return original_stream(**kwargs)
+
+        fake_sd.InputStream = FailingMME
+        fake_sd.query_devices = query_devices
+        fake_sd.query_hostapis = lambda: [
+            {"name": "MME", "default_input_device": 0},
+            {"name": "Windows WASAPI", "default_input_device": 1},
+        ]
+        events: queue.Queue = queue.Queue()
+        typer = VoiceTyper(events=events)
+        with mock.patch.dict(sys.modules, {"sounddevice": fake_sd}):
+            self.assertTrue(typer.start())
+            self.assertEqual(events.get_nowait(), ("state", "recording"))
+            self.assertEqual(streams[0].device, 1)
+            self.assertEqual(streams[0].samplerate, 16000)
+            typer.close()
+
+    def test_voice_typer_reports_microphone_privacy_error(self):
+        fake_sd, _streams = make_fake_sounddevice(chunks=40)
+        info = {"index": 0, "default_samplerate": 48000.0}
+        fake_sd.query_devices = lambda kind=None: info if kind == "input" else [info]
+
+        def fail(**kwargs):
+            raise RuntimeError(
+                "Error opening InputStream: Unanticipated host error "
+                "[PaErrorCode -9999]: 'Undefined external error.' [MME error 1]"
+            )
+
+        fake_sd.InputStream = fail
+        events: queue.Queue = queue.Queue()
+        typer = VoiceTyper(events=events)
+        with mock.patch.dict(sys.modules, {"sounddevice": fake_sd}), mock.patch(
+            "das_keyboard.voice._microphone_privacy_blocked", return_value=True
+        ):
+            self.assertFalse(typer.start())
+        kind, message = events.get_nowait()
+        self.assertEqual(kind, "error")
+        self.assertIn("Microphone access is blocked", message)
+        self.assertIn("Windows Settings", message)
+        self.assertEqual(events.get_nowait(), ("state", "idle"))
+
     def test_bundled_tinyasr_assets_load_and_transcribe_silence(self):
         import numpy as np
 

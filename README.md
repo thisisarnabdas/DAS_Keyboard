@@ -5,7 +5,7 @@
 <h1 align="center">DAS Keyboard</h1>
 
 <p align="center">
-  <img alt="Version 1.0" src="https://img.shields.io/badge/version-1.5-6C5CE7?style=for-the-badge">
+  <img alt="Version 1.0" src="https://img.shields.io/badge/version-1.6-6C5CE7?style=for-the-badge">
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows11&logoColor=white">
   <img alt="Python 3.15" src="https://img.shields.io/badge/Python-3.15-3776AB?style=for-the-badge&logo=python&logoColor=white">
   <img alt="License AGPL-3.0-or-later" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-00A86B?style=for-the-badge">
@@ -13,7 +13,7 @@
   <img alt="Offline voice typing" src="https://img.shields.io/badge/voice-offline%20Bengali-FF6B6B?style=for-the-badge">
 </p>
 
-**Version 1.5.** Type in Bengali in any Windows app with a small floating toolbar that stays out of your way. DAS Keyboard includes three typing modes, offline Bengali voice typing, a Classic to Unicode converter, a layout viewer and a clean Material 3 look.
+**Version 1.6.** Type in Bengali in any Windows app with a small floating toolbar that stays out of your way. DAS Keyboard includes three typing modes, offline Bengali voice typing, a Classic to Unicode converter, a layout viewer and a clean Material 3 look.
 
 ## What it can do
 
@@ -156,7 +156,7 @@ The installer is written to `dist\DAS Keyboard Setup.exe`. More details are in [
 
 ## Install on Windows
 
-Run `dist\DAS Keyboard Setup.exe`. No administrator rights are needed. It installs to `%LOCALAPPDATA%\Programs\DAS Keyboard`, creates Start Menu and optional Desktop shortcuts, adds an entry in Windows Settings, and registers the Sthiti and Noto Serif Bengali W94 fonts for your user account. Uninstall from Windows Settings or with `Uninstall.exe`.
+Run `dist\DAS Keyboard Setup.exe`. Windows asks for administrator permission so the Sthiti and Noto Serif Bengali W94 fonts can be installed system-wide in `C:\Windows\Fonts` and registered for Word and other desktop apps. It installs the app to `%LOCALAPPDATA%\Programs\DAS Keyboard`, creates Start Menu and optional Desktop shortcuts, adds an entry in Windows Settings, and registers font linking so Unicode Bengali text automatically falls back to Noto Serif Bengali W94 in word processors. Uninstall from Windows Settings or with `Uninstall.exe`.
 
 ## Converter submodule
 

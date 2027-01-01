@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""DAS Keyboard per-user Windows uninstaller."""
+"""DAS Keyboard Windows uninstaller."""
 
 from __future__ import annotations
 
@@ -159,7 +159,14 @@ def schedule_directory_removal(target: Path) -> None:
 def uninstall(target: Path) -> None:
     stop_running_apps(target)
     remove_autostart()
-    remove_fonts()
+    try:
+        remove_fonts(systemwide=True)
+    except OSError:
+        pass
+    try:
+        remove_fonts()
+    except OSError:
+        pass
     remove_shortcuts()
     remove_registry_entry()
     schedule_directory_removal(target)

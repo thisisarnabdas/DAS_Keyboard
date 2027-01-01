@@ -207,6 +207,8 @@ def _input_device_info(sd) -> dict:
         raise VoiceError(
             "No microphone was found. Connect a microphone and try again."
         ) from exc
+    if isinstance(devices, dict):
+        devices = [devices]
     for index, info in enumerate(devices):
         try:
             if int(info.get("max_input_channels", 0)) > 0:
@@ -218,43 +220,177 @@ def _input_device_info(sd) -> dict:
     raise VoiceError("No microphone was found. Connect a microphone and try again.")
 
 
+def _hostapi_rank(api: dict) -> int:
+    name = str(api.get("name", "")).casefold()
+    if "wasapi" in name:
+        return 0
+    if "directsound" in name:
+        return 1
+    if "mme" in name:
+        return 2
+    if "wdm" in name:
+        return 3
+    return 4
+
+
+def _input_candidates(sd) -> list[dict]:
+    """Return input devices in a resilient fallback order.
+
+    WASAPI and DirectSound devices are preferred over MME defaults because
+    MME can fail with host error -9999 when Windows blocks microphone access
+    or the requested sample rate is unsupported.
+    """
+
+    candidates: list[dict] = []
+    seen: set[object] = set()
+
+    def add(info, index=None) -> None:
+        if not isinstance(info, dict):
+            return
+        if "max_input_channels" in info:
+            try:
+                channels = int(info.get("max_input_channels") or 0)
+            except Exception:
+                channels = 0
+            if channels <= 0:
+                return
+        device_index = info.get("index", index)
+        key = (
+            device_index
+            if device_index is not None
+            else (info.get("hostapi"), str(info.get("name", "")))
+        )
+        if key in seen:
+            return
+        seen.add(key)
+        result = dict(info)
+        if device_index is not None:
+            result["index"] = device_index
+        candidates.append(result)
+
+    try:
+        default = sd.query_devices(kind="input")
+        if isinstance(default, dict):
+            add(default, default.get("index"))
+    except Exception:
+        pass
+    try:
+        raw_devices = sd.query_devices()
+        devices = [raw_devices] if isinstance(raw_devices, dict) else list(raw_devices or [])
+    except Exception:
+        devices = []
+    try:
+        hostapis = list(sd.query_hostapis() or [])
+    except Exception:
+        hostapis = []
+
+    if devices and hostapis:
+        for api in sorted(hostapis, key=_hostapi_rank):
+            index = api.get("default_input_device", -1)
+            if isinstance(index, int) and 0 <= index < len(devices):
+                add(devices[index], index)
+        ranked = []
+        for index, info in enumerate(devices):
+            if not isinstance(info, dict):
+                continue
+            api_index = info.get("hostapi", -1)
+            api = hostapis[api_index] if isinstance(api_index, int) and 0 <= api_index < len(hostapis) else {}
+            ranked.append((_hostapi_rank(api), index, info))
+        for _rank, index, info in sorted(ranked, key=lambda item: (item[0], item[1])):
+            add(info, index)
+    else:
+        for index, info in enumerate(devices):
+            add(info, index)
+
+    return candidates
+
+
+def _candidate_rates(info: dict) -> list[int]:
+    rates = [SAMPLE_RATE]
+    try:
+        default_rate = int(round(float(info.get("default_samplerate") or 0)))
+    except Exception:
+        default_rate = 0
+    for rate in (default_rate, 48000, 44100):
+        if rate > 0 and rate not in rates:
+            rates.append(rate)
+    return rates
+
+
+def _microphone_privacy_blocked() -> bool:
+    """Return True when Windows microphone privacy denies access."""
+
+    try:
+        import winreg
+    except Exception:
+        return False
+    base = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
+    for path in (base, base + r"\NonPackaged"):
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
+                value, _kind = winreg.QueryValueEx(key, "Value")
+        except OSError:
+            continue
+        if str(value).strip().casefold() == "deny":
+            return True
+    return False
+
+
 def _open_input_stream(sd, callback):
     """Refresh devices, choose an input, and open a mono float32 stream."""
 
     _refresh_audio_devices(sd)
-    info = _input_device_info(sd)
-    device = info.get("index")
+    candidates = _input_candidates(sd)
+    if not candidates:
+        raise VoiceError("No microphone was found. Connect a microphone and try again.")
 
-    def make_stream(rate: int):
-        kwargs = {
-            "samplerate": rate,
-            "channels": 1,
-            "dtype": "float32",
-            "callback": callback,
-        }
-        if device is not None:
-            kwargs["device"] = device
-        stream = sd.InputStream(**kwargs)
-        try:
-            stream.start()
-        except Exception:
+    for info in candidates[:12]:
+        device = info.get("index")
+        for rate in _candidate_rates(info):
+            check_settings = getattr(sd, "check_input_settings", None)
+            if callable(check_settings):
+                try:
+                    check_settings(
+                        device=device,
+                        channels=1,
+                        dtype="float32",
+                        samplerate=rate,
+                    )
+                except Exception:
+                    continue
+            kwargs = {
+                "samplerate": rate,
+                "channels": 1,
+                "dtype": "float32",
+                "callback": callback,
+            }
+            if device is not None:
+                kwargs["device"] = device
             try:
-                stream.close()
+                stream = sd.InputStream(**kwargs)
+                try:
+                    stream.start()
+                except Exception:
+                    try:
+                        stream.close()
+                    except Exception:
+                        pass
+                    raise
+                return stream, rate
             except Exception:
-                pass
-            raise
-        return stream
+                continue
 
-    try:
-        return make_stream(SAMPLE_RATE), SAMPLE_RATE
-    except Exception:
-        try:
-            fallback_rate = int(float(info.get("default_samplerate") or 0) or 48000)
-        except Exception:
-            fallback_rate = 48000
-        if fallback_rate == SAMPLE_RATE:
-            fallback_rate = 48000
-        return make_stream(fallback_rate), fallback_rate
+    if _microphone_privacy_blocked():
+        raise VoiceError(
+            "Microphone access is blocked. Open Windows Settings > "
+            "Privacy & security > Microphone and allow microphone access "
+            "and desktop apps."
+        )
+    raise VoiceError(
+        "Could not open the microphone. Check that a microphone is connected, "
+        "not in use by another app, and allowed in Windows Settings > "
+        "Privacy & security > Microphone."
+    )
 
 
 class VoiceTyper:
