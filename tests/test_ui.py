@@ -148,6 +148,17 @@ else:
             cls.app = QApplication.instance() or QApplication([])
             cls.app.setQuitOnLastWindowClosed(False)
             cls.app.setStyle("Fusion")
+            # Keep animation duration assertions deterministic on CI runners
+            # where Windows client-area animations may be disabled.
+            animations = mock.patch.object(
+                motion, "animations_enabled", return_value=True
+            )
+            animations.start()
+            cls._animations_patch = animations
+
+        @classmethod
+        def tearDownClass(cls):
+            cls._animations_patch.stop()
 
         def setUp(self):
             self.tmp = tempfile.TemporaryDirectory(prefix="das_ui_")
