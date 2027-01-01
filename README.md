@@ -5,7 +5,7 @@
 <h1 align="center">DAS Keyboard</h1>
 
 <p align="center">
-  <img alt="Version 1.0" src="https://img.shields.io/badge/version-1.1-6C5CE7?style=for-the-badge">
+  <img alt="Version 1.0" src="https://img.shields.io/badge/version-1.2-6C5CE7?style=for-the-badge">
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows11&logoColor=white">
   <img alt="Python 3.15" src="https://img.shields.io/badge/Python-3.15-3776AB?style=for-the-badge&logo=python&logoColor=white">
   <img alt="License AGPL-3.0-or-later" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-00A86B?style=for-the-badge">
@@ -13,13 +13,13 @@
   <img alt="Offline voice typing" src="https://img.shields.io/badge/voice-offline%20Bengali-FF6B6B?style=for-the-badge">
 </p>
 
-**Version 1.1.** Type in Bengali in any Windows app with a small floating toolbar that stays out of your way. DAS Keyboard includes four typing modes, offline Bengali voice typing, a Classic to Unicode converter, a layout viewer and a clean Material 3 look.
+**Version 1.2.** Type in Bengali in any Windows app with a small floating toolbar that stays out of your way. DAS Keyboard includes three typing modes, offline Bengali voice typing, a Classic to Unicode converter, a layout viewer and a clean Material 3 look.
 
 ## What it can do
 
 | | Feature |
 |---|---|
-| ⌨️ | **Type Bengali anywhere.** Switch between Classic, Unicode, Phonetic and English modes with `Ctrl + Alt + B`, `Ctrl + Alt + V` and `Ctrl + Alt + E`. |
+| ⌨️ | **Type Bengali anywhere.** Switch between Classic, Unicode and English modes with `Ctrl + Alt + B`, `Ctrl + Alt + V` and `Ctrl + Alt + E`. |
 | 🪶 | **Floating toolbar.** A compact pill stays on top, never steals focus while you type and snaps neatly to the top of the screen. Drag it wherever you like. |
 | 🎙️ | **Offline voice typing.** Click the microphone or press `Ctrl + Alt + M`, speak Bengali and DAS Keyboard types the recognized text into the focused app. The speech model runs on your PC. |
 | 🔁 | **Classic to Unicode converter.** Convert Classic ANSI text or convert PDF and Word files to Unicode PDF, DOCX, EPUB, Markdown or printable HTML. No browser or internet needed. |
@@ -79,7 +79,7 @@
 
 ## How it works
 
-1. **Pick a mode.** Click the pill badge or press a hotkey to switch between Classic, Unicode, Phonetic and English.
+1. **Pick a mode.** Click the pill badge or press a hotkey to switch between Classic, Unicode and English.
 2. **Type as usual.** Use your normal Bengali keyboard layout. Classic mode emits legacy ANSI codes for the bundled Sthiti font; Unicode mode types Unicode Bengali.
 3. **Use the extras.** Open the converter or layout viewer from the mode menu. Click the microphone or press `Ctrl + Alt + M` for offline voice typing. Open Settings for hotkeys, theme and startup options.
 

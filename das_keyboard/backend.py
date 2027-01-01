@@ -22,7 +22,7 @@ from .modes import (
 )
 
 APP_NAME = "DAS Keyboard"
-APP_VERSION = "1.1"
+APP_VERSION = "1.2"
 APP_ID = "DASKeyboard"
 
 

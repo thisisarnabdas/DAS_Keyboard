@@ -21,7 +21,6 @@ interface, and a small set of external tools and packaging files.
 |---|---|
 | `backend.py` | Settings dataclass and JSON persistence, hook ownership, hotkey state. |
 | `engine.py` | Stateful DAS Keyboard typing engine: key mappings, Juk rules, delay/caret actions. |
-| `phonetic.py` | Phonetic transliteration engine. |
 | `layout.py` | Runtime layout XML discovery and parsing (expat), including bundled fallback. |
 | `modes.py` | Mode keys, labels, menu order and hotkey display strings. |
 | `global_hook.py` | Win32 low-level keyboard hook and batched `SendInput` worker. |
@@ -66,8 +65,7 @@ interface, and a small set of external tools and packaging files.
 ## Runtime data flow
 
 1. `GlobalDASKEYHook` receives key events on its hook thread.
-2. The active engine (`TypingEngine` or `PhoneticEngine`) turns a key into text and
-   caret actions.
+2. The active `TypingEngine` turns a key into text and caret actions.
 3. Actions are batched and sent by the hook worker through `SendInput`.
 4. Mode changes are queued on `hook.events` and drained by `DASKeyboardApp`, which updates
    the pill, menu, tray and saved settings.

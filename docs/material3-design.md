@@ -36,8 +36,7 @@ Mode accents are mapped to tonal container roles:
 
 - Classic: green container / on-container
 - Unicode: blue container / on-container
-- English: amber container / on-container
-- Phonetic: pink container / on-container
+- English: pink container / on-container
 
 Both Light and Dark Material 3 schemes use the same token names. Default scheme is Dark; Settings switches between Light and Dark.
 

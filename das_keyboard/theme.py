@@ -129,8 +129,6 @@ class Theme:
     on_unicode_container: QColor
     english_container: QColor
     on_english_container: QColor
-    phonetic_container: QColor
-    on_phonetic_container: QColor
 
     def mode_colors(self, mode: str) -> tuple[QColor, QColor]:
         """Return (container, on_container) for a typing mode."""
@@ -139,8 +137,6 @@ class Theme:
             return self.classic_container, self.on_classic_container
         if mode == "unicode":
             return self.unicode_container, self.on_unicode_container
-        if mode == "phonetic":
-            return self.phonetic_container, self.on_phonetic_container
         return self.english_container, self.on_english_container
 
 
@@ -186,10 +182,8 @@ LIGHT = Theme(
     on_classic_container=qc("#00210E"),
     unicode_container=qc("#CDE5FF"),
     on_unicode_container=qc("#001D33"),
-    english_container=qc("#FFDDB3"),
-    on_english_container=qc("#2B1700"),
-    phonetic_container=qc("#FFD8E4"),
-    on_phonetic_container=qc("#31111D"),
+    english_container=qc("#FFD8E4"),
+    on_english_container=qc("#31111D"),
 )
 
 
@@ -235,10 +229,8 @@ DARK = Theme(
     on_classic_container=qc("#A6F4C5"),
     unicode_container=qc("#004A77"),
     on_unicode_container=qc("#CDE5FF"),
-    english_container=qc("#5C3A00"),
-    on_english_container=qc("#FFDDB3"),
-    phonetic_container=qc("#633B48"),
-    on_phonetic_container=qc("#FFD8E4"),
+    english_container=qc("#633B48"),
+    on_english_container=qc("#FFD8E4"),
 )
 
 THEMES = {"dark": DARK, "light": LIGHT}

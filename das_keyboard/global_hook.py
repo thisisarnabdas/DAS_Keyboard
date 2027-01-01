@@ -2,7 +2,7 @@
 
 This module is the backend for main.py (DAS Keyboard). It can also be run
 alone for diagnostics with:  .venv\\Scripts\\python.exe global_hook.py
-Modes are classic, unicode, phonetic and english. Default hotkeys are
+Modes are classic, unicode and english. Default hotkeys are
 Ctrl+Alt+B (Classic), Ctrl+Alt+V (Unicode) and Ctrl+Alt+E (English); the UI
 can change them at runtime. The hook starts in English pass-through mode by
 default.
@@ -41,7 +41,6 @@ from ctypes import wintypes
 from .engine import Action, TypingEngine
 from .layout import load_classic_layout, load_unicode_layout
 from .modes import DEFAULT_HOTKEYS, MODES
-from .phonetic import PhoneticEngine
 
 # ---------------------------------------------------------------------------
 # Win32 constants
@@ -308,9 +307,6 @@ class GlobalDASKEYHook:
         elif mode == "unicode":
             self.layout = self.layouts["unicode"]
             self.engine = TypingEngine(self.layout)
-        elif mode == "phonetic":
-            self.layout = self.layouts["unicode"]
-            self.engine = PhoneticEngine()
 
     def set_mode(self, mode: str) -> None:
         if mode not in MODES:

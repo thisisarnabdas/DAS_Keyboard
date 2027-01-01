@@ -3,28 +3,25 @@
 
 from __future__ import annotations
 
-MODES = ("classic", "unicode", "phonetic", "english")
+MODES = ("classic", "unicode", "english")
 
 MODE_LABELS = {
     "classic": "বা • Classic",
     "unicode": "ইউ • Unicode",
-    "phonetic": "ফো • Phonetic",
     "english": "EN",
 }
 
 MODE_MENU_LABELS = {
     "classic": "Classic / ক্লাসিক",
     "unicode": "Unicode / ইউনিকোড",
-    "phonetic": "Phonetic / ফোনেটিক",
     "english": "English / ইংরেজি",
 }
 
-MODE_MENU_ORDER = ("classic", "unicode", "phonetic", "english")
+MODE_MENU_ORDER = ("classic", "unicode", "english")
 
 MODE_TOOLTIPS = {
     "classic": "Classic layout (ANSI)",
     "unicode": "Unicode Bengali",
-    "phonetic": "Phonetic Bengali",
     "english": "English pass-through",
 }
 

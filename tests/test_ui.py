@@ -24,7 +24,6 @@ try:
     from das_keyboard.main import run_self_test
     from das_keyboard.ui import converter as tools_module
     from das_keyboard.modes import MODE_MENU_LABELS, MODE_TOOLTIPS
-    from das_keyboard.phonetic import PhoneticEngine
     from das_keyboard.theme import classic_font, get_theme, make_tray_icon
     from das_keyboard.ui import motion
     from das_keyboard.ui.buttons import TitleIcon
@@ -224,7 +223,7 @@ else:
             self.assertEqual(pill.BADGE_X, pill.MARGIN_X + 43)
             self.assertEqual((badge.x(), badge.width()), (pill.BADGE_X, badge.WIDTH))
             self.assertLessEqual(badge.x() + badge.width(), pill.voice_button.x())
-            for mode in ("classic", "unicode", "phonetic", "english"):
+            for mode in ("classic", "unicode", "english"):
                 controller.set_mode(mode)
                 self.pump(0.02)
                 self.assertEqual((badge.x(), badge.width()), (pill.BADGE_X, badge.WIDTH))
@@ -310,7 +309,7 @@ else:
         def test_mode_switching_does_not_reapply_window_icon(self):
             controller = self.make_controller()
             with mock.patch.object(controller.app, "setWindowIcon") as set_icon:
-                for mode in ("classic", "unicode", "phonetic", "english", "classic"):
+                for mode in ("classic", "unicode", "english", "classic"):
                     controller.set_mode(mode)
                     self.pump(0.02)
                 set_icon.assert_not_called()
@@ -356,11 +355,6 @@ else:
             controller.set_mode("unicode")
             self.pump(0.06)
             self.assertEqual(pill.badge.mode(), "unicode")
-
-            controller.set_mode("phonetic")
-            self.pump(0.06)
-            self.assertIsInstance(controller.hook.engine, PhoneticEngine)
-            self.assertEqual(pill.badge.mode(), "phonetic")
 
             controller.set_mode("english")
             self.pump(0.06)
@@ -1351,7 +1345,6 @@ else:
             report = json.loads(report_path.read_text(encoding="utf-8"))
             self.assertTrue(report["ok"])
             self.assertTrue(report["converter_ok"])
-            self.assertTrue(report["phonetic_ok"])
             self.assertTrue(report["pill_flags_ok"])
             self.assertTrue(report["bird_asset_ok"])
             self.assertTrue(report["classic_font_ok"])

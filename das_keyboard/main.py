@@ -19,7 +19,6 @@ from .app import DASKeyboardApp
 from .backend import APP_NAME, APP_VERSION
 from .engine import TypingEngine
 from .layout import default_layouts_dir, load_classic_layout, load_unicode_layout
-from .phonetic import transliterate
 from .single_instance import SingleInstanceGuard
 from .theme import (
     bn_family,
@@ -34,7 +33,7 @@ from .voice import voice_self_test
 
 
 def run_self_test(report_path: str | None = None) -> int:
-    """Validate layouts, engines, converter, phonetic mode and pill flags."""
+    """Validate layouts, engines, converter, voice and pill flags."""
 
     report: dict = {
         "ok": False,
@@ -69,8 +68,6 @@ def run_self_test(report_path: str | None = None) -> int:
             converted == "আমি বাংলায় গান গাই, বাংলা আমার ভাষা"
             and to_unicode("wbwØ©avq") == "নির্দ্বিধায়"
         )
-        report["phonetic_ok"] = transliterate("ami") == "আমি" and transliterate("bangla") == "বাংলা"
-
         app = QApplication.instance() or QApplication([APP_NAME, "--self-test"])
         register_bundled_fonts()
         report["qt_platform"] = app.platformName()
@@ -182,7 +179,6 @@ def run_self_test(report_path: str | None = None) -> int:
             and len(classic_layout.keys) == 34
             and len(classic_layout.juks) == 431
             and report["converter_ok"]
-            and report["phonetic_ok"]
             and flags_ok
             and report["bird_asset_ok"]
             and report["classic_font_ok"]

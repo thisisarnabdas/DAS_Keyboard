@@ -287,7 +287,6 @@ class ModeBadge(QWidget):
         return {
             "classic": "বা • Classic",
             "unicode": "ইউ • Unicode",
-            "phonetic": "ফো • Phonetic",
             "english": "English",
         }.get(self._mode, self._mode)
 

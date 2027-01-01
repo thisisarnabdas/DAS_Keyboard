@@ -19,7 +19,6 @@ from das_keyboard.global_hook import (
     GlobalDASKEYHook,
 )
 from das_keyboard.layout import load_classic_layout, load_unicode_layout
-from das_keyboard.phonetic import PhoneticEngine
 
 
 def kbd(vk: int, flags: int = 0, extra: int = 0) -> KBDLLHOOKSTRUCT:
@@ -79,10 +78,6 @@ class HookModeTests(unittest.TestCase):
         self.assertIs(self.hook.layout, self.layouts["classic"])
         self.assertEqual(self.hook.engine.layout, self.layouts["classic"])
         self.assertEqual(self.drain(), [("mode", "classic")])
-
-        self.hook.set_mode("phonetic")
-        self.assertIsInstance(self.hook.engine, PhoneticEngine)
-        self.assertEqual(self.drain(), [("mode", "phonetic")])
 
         self.hook.set_mode("english")
         self.assertIsNone(self.hook.engine)
@@ -197,14 +192,6 @@ class HookModeTests(unittest.TestCase):
         self.assertTrue(self.press(71))  # '&'
         self.assertTrue(self.press(70))  # 'v' -> Juk 'Av'
         self.assertEqual(self.hook.engine.text, "Av")
-
-    def test_phonetic_mode_typing(self):
-        self.hook.set_mode("phonetic")
-        self.drain()
-        for vk in (ord("A"), ord("M"), ord("I"), 32):
-            self.assertTrue(self.press(vk))
-            self.assertTrue(self.press(vk, down=False))
-        self.assertEqual(self.hook.engine.text, "আমি ")
 
     def test_injected_events_are_ignored_by_default(self):
         self.hook.set_mode("unicode")
