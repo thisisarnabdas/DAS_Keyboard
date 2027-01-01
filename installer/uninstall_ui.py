@@ -34,7 +34,7 @@ class UninstallWindow(M3InstallerWindow):
             560,
             400,
             heading=APP_NAME,
-            subtitle="Version 1.3 Uninstaller",
+            subtitle="Version 1.4 Uninstaller",
             show_minimize=False,
         )
         self.target = Path(target)

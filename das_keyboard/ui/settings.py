@@ -66,7 +66,7 @@ class _HotkeyRow(QWidget):
         self.combo = M3ComboBox(theme, self)
         self.combo.addItems(self._items)
         self.set_letter(letter)
-        self.combo.setFixedSize(84, 44)
+        self.combo.setFixedSize(104, 44)
         self.combo.setAccessibleName(caption)
         self.combo.currentTextChanged.connect(lambda _text: self.changed.emit())
         layout.addWidget(self.combo)
@@ -236,7 +236,6 @@ class SettingsWindow(M3Dialog):
             items=["Win", *VOICE_ALLOWED_KEYS],
             value_labels={"Win": "WIN"},
         )
-        self.voice_row.combo.setFixedWidth(104)
         self.converter_row = _HotkeyRow(
             "Converter Hotkey", "swap", theme, hotkeys.get("converter", "4"), self
         )

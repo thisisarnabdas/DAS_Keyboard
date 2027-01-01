@@ -17,12 +17,12 @@ VSVersionInfo(
           [
             StringStruct("CompanyName", "Arnab Das"),
             StringStruct("FileDescription", "DAS Keyboard Uninstaller"),
-            StringStruct("FileVersion", "1.3.0.0"),
+            StringStruct("FileVersion", "1.4.0.0"),
             StringStruct("InternalName", "Uninstall"),
             StringStruct("LegalCopyright", "Copyright Arnab Das 2026"),
             StringStruct("OriginalFilename", "Uninstall.exe"),
             StringStruct("ProductName", "DAS Keyboard"),
-            StringStruct("ProductVersion", "1.3")
+            StringStruct("ProductVersion", "1.4")
           ]
         )
       ]
