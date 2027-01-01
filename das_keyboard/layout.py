@@ -19,7 +19,7 @@ UNICODE_LAYOUT_FILE = "03 Unicode.xml"
 CLASSIC_LAYOUT_FILE = "01 Classic.xml"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class KeyMapping:
     """What one Windows virtual-key code produces in a layout."""
 
@@ -30,7 +30,7 @@ class KeyMapping:
     shift_option: str = ""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Shortcut:
     alt: bool
     ctrl: bool
@@ -38,7 +38,7 @@ class Shortcut:
     key_code: int
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class JukRule:
     """One sequence replacement rule from the <Juks> section."""
 
@@ -46,7 +46,7 @@ class JukRule:
     out: str
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Layout:
     name: str
     icon_name: str

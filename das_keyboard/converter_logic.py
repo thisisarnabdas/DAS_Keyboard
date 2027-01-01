@@ -4,22 +4,27 @@
 from __future__ import annotations
 
 import os
-import re
 import sys
 import threading
 
 from .paths import ansi2unicode_root
 
 _LOCK = threading.RLock()
+_LIBRARY = None
 
 
 def _library():
+    global _LIBRARY
+    library = _LIBRARY
+    if library is not None:
+        return library
     if not getattr(sys, "frozen", False):
         root = ansi2unicode_root()
         if root.is_dir() and str(root) not in sys.path:
             sys.path.insert(0, str(root))
     import ansi2unicode
 
+    _LIBRARY = ansi2unicode
     return ansi2unicode
 
 
@@ -28,7 +33,13 @@ def parse_keep_words(text: str | None) -> list[str]:
 
     if not text:
         return []
-    return [word for word in re.split(r"[\s,]+", str(text).strip()) if word]
+    words: list[str] = []
+    for chunk in str(text).split():
+        if "," in chunk:
+            words.extend(part for part in chunk.split(",") if part)
+        else:
+            words.append(chunk)
+    return words
 
 
 def to_unicode(text: str, keep_words: str | list[str] | None = None) -> str:

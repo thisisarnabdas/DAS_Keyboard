@@ -24,7 +24,7 @@ QUEUE_SIZE = 20
 ZWNJ = "\u200c"  # zero-width non-joiner used by some Juk rules
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Action:
     """One low-level output action.
 
@@ -38,7 +38,7 @@ class Action:
     count: int = 1
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class FeedResult:
     """What the caller should do after feeding one key.
 
@@ -56,14 +56,23 @@ class FeedResult:
 class TypingEngine:
     """Stateful DAS Keyboard typing engine for one layout."""
 
+    _CHUNK_LIMIT = 4096
+
     def __init__(self, layout: Layout, initial_text: str = "") -> None:
         self.layout = layout
+        self._has_juks = bool(layout.juks)
+        self._juk_lengths = frozenset(len(key) for key in layout.juks)
+        self._juk_last_chars = frozenset(key[-1] for key in layout.juks)
+        self._text_actions: dict[str, Action] = {}
+        self._key_actions: dict[tuple[str, int], Action] = {}
         self.reset(initial_text)
 
     def reset(self, text: str = "") -> None:
         """Clear all typing state and start with text already on screen."""
 
-        self.text = text
+        self._chunks = [text] if text else []
+        self._length = len(text)
+        self._text_cache: str | None = text if text else ""
         self.cursor = len(text)
         self.que = SENTINEL * QUEUE_SIZE
         self.delay_key = False
@@ -75,27 +84,126 @@ class TypingEngine:
     # ------------------------------------------------------------------
     # Small model helpers
     # ------------------------------------------------------------------
+    @property
+    def text(self) -> str:
+        """Return the shadow screen text, rebuilding only when read."""
+
+        cached = self._text_cache
+        if cached is not None:
+            return cached
+        chunks = self._chunks
+        if not chunks:
+            cached = ""
+        elif len(chunks) == 1:
+            cached = chunks[0]
+        else:
+            cached = "".join(chunks)
+        self._text_cache = cached
+        return cached
+
+    @text.setter
+    def text(self, value: str) -> None:
+        self._chunks = [value] if value else []
+        self._length = len(value)
+        self._text_cache = value
+        if hasattr(self, "cursor") and self.cursor > self._length:
+            self.cursor = self._length
+
     def _reque(self, value: str) -> None:
-        self.que = (self.que + value)[-QUEUE_SIZE:]
+        size = len(value)
+        if size >= QUEUE_SIZE:
+            self.que = value[-QUEUE_SIZE:]
+        elif size:
+            self.que = self.que[-(QUEUE_SIZE - size):] + value
+
+    def _flatten(self) -> str:
+        chunks = self._chunks
+        if not chunks:
+            value = ""
+        elif len(chunks) == 1:
+            value = chunks[0]
+        else:
+            value = "".join(chunks)
+        self._chunks = [value] if value else []
+        self._text_cache = value
+        return value
+
+    def _append_text(self, value: str) -> None:
+        if not value:
+            return
+        self._chunks.append(value)
+        self._length += len(value)
+        self._text_cache = None
+        if len(self._chunks) >= self._CHUNK_LIMIT:
+            self._flatten()
+
+    def _insert_middle(self, value: str) -> None:
+        text = self.text
+        cursor = self.cursor
+        updated = text[:cursor] + value + text[cursor:]
+        self._chunks = [updated] if updated else []
+        self._length = len(updated)
+        self._text_cache = updated
+
+    def _delete_end(self, count: int) -> None:
+        remaining = count
+        chunks = self._chunks
+        while remaining > 0:
+            last = chunks[-1]
+            last_length = len(last)
+            if last_length <= remaining:
+                chunks.pop()
+                remaining -= last_length
+            else:
+                chunks[-1] = last[: last_length - remaining]
+                break
+        self._length -= count
+        self._text_cache = None
 
     def _model(self, action: Action) -> None:
         """Apply an action to the shadow copy of the screen text."""
 
-        if action.kind == "text":
-            self.text = self.text[: self.cursor] + action.text + self.text[self.cursor :]
-            self.cursor += len(action.text)
-        elif action.kind == "enter":
-            self.text = self.text[: self.cursor] + "\n" + self.text[self.cursor :]
-            self.cursor += 1
-        elif action.kind == "backspace":
-            for _ in range(action.count):
-                if self.cursor > 0:
-                    self.text = self.text[: self.cursor - 1] + self.text[self.cursor :]
-                    self.cursor -= 1
-        elif action.kind == "left":
+        kind = action.kind
+        if kind == "text":
+            value = action.text
+            if not value:
+                return
+            if self.cursor == self._length:
+                self._append_text(value)
+                self.cursor = self._length
+            else:
+                self._insert_middle(value)
+                self.cursor += len(value)
+        elif kind == "enter":
+            if self.cursor == self._length:
+                self._append_text("\n")
+                self.cursor = self._length
+            else:
+                self._insert_middle("\n")
+                self.cursor += 1
+        elif kind == "backspace":
+            count = action.count
+            cursor = self.cursor
+            if count <= 0 or cursor <= 0:
+                return
+            if count > cursor:
+                count = cursor
+            if cursor == self._length:
+                self._delete_end(count)
+                self.cursor = cursor - count
+            else:
+                text = self.text
+                updated = text[: cursor - count] + text[cursor:]
+                self._chunks = [updated] if updated else []
+                self._length = len(updated)
+                self._text_cache = updated
+                self.cursor = cursor - count
+        elif kind == "left":
             self.cursor = max(0, self.cursor - action.count)
-        elif action.kind == "right":
-            self.cursor = min(len(self.text), self.cursor + action.count)
+        elif kind == "right":
+            cursor = self.cursor + action.count
+            length = self._length
+            self.cursor = length if cursor > length else cursor
         else:  # pragma: no cover - internal programming error
             raise ValueError(f"Unknown action kind: {action.kind}")
 
@@ -108,10 +216,38 @@ class TypingEngine:
         self._model(action)
 
     def _emit_text(self, actions: list[Action], value: str) -> None:
-        self._emit(actions, Action("text", text=value))
+        if not value:
+            return
+        cache = self._text_actions
+        action = cache.get(value)
+        if action is None:
+            action = Action("text", text=value)
+            cache[value] = action
+        actions.append(action)
+        if self.cursor == self._length:
+            chunks = self._chunks
+            chunks.append(value)
+            length = self._length + len(value)
+            self._length = length
+            self._text_cache = None
+            self.cursor = length
+            if len(chunks) >= self._CHUNK_LIMIT:
+                self._flatten()
+        else:
+            self._insert_middle(value)
+            self.cursor += len(value)
 
     def _emit_key(self, actions: list[Action], kind: str, count: int = 1) -> None:
-        self._emit(actions, Action(kind, count=count))
+        if count <= 0:
+            return
+        cache = self._key_actions
+        cache_key = (kind, count)
+        action = cache.get(cache_key)
+        if action is None:
+            action = Action(kind, count=count)
+            cache[cache_key] = action
+        actions.append(action)
+        self._model(action)
 
     def insert_plain(self, value: str) -> Action:
         """Insert pass-through text (for example ',' or '.') into the model.
@@ -141,9 +277,9 @@ class TypingEngine:
         the layout-switch shortcut.
         """
 
-        actions: list[Action] = []
         if ctrl or alt:
             return FeedResult(False, ())
+        actions: list[Action] = []
 
         if vk == VK_BACK:
             self._reque(SENTINEL)
@@ -164,11 +300,26 @@ class TypingEngine:
 
         if key is not None:
             if shift:
-                handled = self._handle_shift(actions, key)
+                if not key.shift_option and not self.flag_left:
+                    value = key.shift
+                    self._reque(value)
+                    self._emit_text(actions, value)
+                    if self.delay_timer > 0:
+                        self.delay_timer -= 1
+                    handled = True
+                else:
+                    handled = self._handle_shift(actions, key)
+            elif not key.normal_option:
+                value = key.normal
+                self._reque(value)
+                self._emit_text(actions, value)
+                if self.delay_timer > 0:
+                    self.delay_timer -= 1
+                handled = True
             else:
                 handled = self._handle_normal(actions, key)
 
-        if self.layout.juks:
+        if self._has_juks:
             self._apply_juk_rules(actions)
 
         # A delayed vowel that was not consumed by the next key is now safe
@@ -182,6 +333,13 @@ class TypingEngine:
 
     def _handle_shift(self, actions: list[Action], key) -> bool:
         option = key.shift_option
+        if not option and not self.flag_left:
+            value = key.shift
+            self._reque(value)
+            self._emit_text(actions, value)
+            if self.delay_timer > 0:
+                self.delay_timer -= 1
+            return True
 
         if option.startswith("DeInc"):
             if not self.delay_key and self.delay_timer == 4:
@@ -226,6 +384,13 @@ class TypingEngine:
 
     def _handle_normal(self, actions: list[Action], key) -> bool:
         option = key.normal_option
+        if not option:
+            value = key.normal
+            self._reque(value)
+            self._emit_text(actions, value)
+            if self.delay_timer > 0:
+                self.delay_timer -= 1
+            return True
 
         if option.startswith("DeInc"):
             if not self.delay_key and self.delay_timer == 4:
@@ -280,45 +445,50 @@ class TypingEngine:
         the updated queue.
         """
 
+        if self.que[-1] not in self._juk_last_chars:
+            return
+        juks = self.layout.juks
+        lengths = self._juk_lengths
         length = self.layout.max_juk_len
         while length >= 2:
-            suffix = self.que[-length:]
-            if suffix in self.layout.juks:
-                if self.delay_timer == 5:
-                    length -= 1
-                if self.delay_timer == 3:
-                    self.last_delay_out = ""
-                    self.delay_out = ""
-                if ZWNJ in suffix:
-                    length -= 1
-
-                # Remove the characters already shown for this sequence.
-                self._emit_key(actions, "backspace", length)
-
-                out = self.layout.juks[suffix]
-                if not out.endswith(self.last_delay_out):
-                    if (
-                        self.delay_key
-                        and len(self.last_delay_out) > 0
-                        and self.delay_timer == 5
-                    ):
-                        self.delay_key = False
-                        self._emit_text(actions, self.last_delay_out)
+            if length in lengths:
+                suffix = self.que[-length:]
+                if suffix in juks:
+                    if self.delay_timer == 5:
+                        length -= 1
+                    if self.delay_timer == 3:
                         self.last_delay_out = ""
-                    elif self.delay_key and self.delay_timer == 4:
-                        self.delay_key = False
-                        self._emit_text(actions, self.delay_out)
                         self.delay_out = ""
-                else:
-                    self.last_delay_out = ""
-                    if self.delay_timer == 4:
-                        self._emit_text(actions, self.delay_out)
-                        self.delay_out = ""
+                    if ZWNJ in suffix:
+                        length -= 1
 
-                if self.delay_timer == 5 and self.delay_key:
+                    # Remove the characters already shown for this sequence.
+                    self._emit_key(actions, "backspace", length)
+
+                    out = juks[suffix]
+                    if not out.endswith(self.last_delay_out):
+                        if (
+                            self.delay_key
+                            and len(self.last_delay_out) > 0
+                            and self.delay_timer == 5
+                        ):
+                            self.delay_key = False
+                            self._emit_text(actions, self.last_delay_out)
+                            self.last_delay_out = ""
+                        elif self.delay_key and self.delay_timer == 4:
+                            self.delay_key = False
+                            self._emit_text(actions, self.delay_out)
+                            self.delay_out = ""
+                    else:
+                        self.last_delay_out = ""
+                        if self.delay_timer == 4:
+                            self._emit_text(actions, self.delay_out)
+                            self.delay_out = ""
+
+                    if self.delay_timer == 5 and self.delay_key:
+                        self.delay_key = False
+                    self._emit_text(actions, out)
+                    self._reque(out)
                     self.delay_key = False
-                self._emit_text(actions, out)
-                self._reque(out)
-                self.delay_key = False
-                self.delay_timer = 0
+                    self.delay_timer = 0
             length -= 1

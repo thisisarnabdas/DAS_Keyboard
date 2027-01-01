@@ -38,6 +38,7 @@ import sys
 import threading
 import time
 from ctypes import wintypes
+from functools import lru_cache
 
 from .engine import Action, TypingEngine
 from .layout import load_classic_layout, load_unicode_layout
@@ -205,11 +206,23 @@ def _key_event(vk: int = 0, scan: int = 0, flags: int = 0) -> INPUT:
     return item
 
 
-def _key_pair(vk: int = 0, scan: int = 0, down_flags: int = 0, up_flags: int = 0) -> list[INPUT]:
-    return [
+@lru_cache(maxsize=64)
+def _key_pair(vk: int = 0, scan: int = 0, down_flags: int = 0, up_flags: int = 0) -> tuple[INPUT, ...]:
+    return (
         _key_event(vk, scan, down_flags),
         _key_event(vk, scan, up_flags | KEYEVENTF_KEYUP),
-    ]
+    )
+
+
+@lru_cache(maxsize=1024)
+def _unicode_pair(unit: int) -> tuple[INPUT, ...]:
+    return (
+        _key_event(scan=unit, flags=KEYEVENTF_UNICODE),
+        _key_event(
+            scan=unit,
+            flags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
+        ),
+    )
 
 
 def _send_inputs(events: list[INPUT]) -> int:
@@ -556,16 +569,10 @@ class GlobalDASKEYHook:
 
         if action.kind == "text":
             raw = action.text.encode("utf-16-le")
-            append = events.append
+            extend = events.extend
             for index in range(0, len(raw), 2):
                 unit = raw[index] | (raw[index + 1] << 8)
-                append(_key_event(scan=unit, flags=KEYEVENTF_UNICODE))
-                append(
-                    _key_event(
-                        scan=unit,
-                        flags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
-                    )
-                )
+                extend(_unicode_pair(unit))
         elif action.kind == "backspace":
             for _ in range(action.count):
                 events.extend(_key_pair(vk=VK_BACK))
