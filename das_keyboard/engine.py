@@ -319,7 +319,7 @@ class TypingEngine:
             else:
                 handled = self._handle_normal(actions, key)
 
-        if self._has_juks:
+        if self._has_juks and self.que[-1] in self._juk_last_chars:
             self._apply_juk_rules(actions)
 
         # A delayed vowel that was not consumed by the next key is now safe
