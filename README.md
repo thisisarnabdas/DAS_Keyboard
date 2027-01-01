@@ -164,7 +164,7 @@ The installer is written to `dist\DAS Keyboard Setup.exe`. More details are in [
 
 ## Install on Windows
 
-Run `dist\DAS Keyboard Setup.exe`. Windows asks for administrator permission so the Sthiti and Noto Serif Bengali W94 fonts can be installed system-wide in `C:\Windows\Fonts` and registered for Word and other desktop apps. It installs the app to `%LOCALAPPDATA%\Programs\DAS Keyboard`, creates Start Menu and optional Desktop shortcuts, adds an entry in Windows Settings, and registers font linking so Unicode Bengali text automatically falls back to Noto Serif Bengali W94 in word processors. Uninstall from Windows Settings or with `Uninstall.exe`.
+Run `dist\DAS Keyboard Setup.exe`. It does not need administrator permission. It installs the app to `%LOCALAPPDATA%\Programs\DAS Keyboard`, creates Start Menu and optional Desktop shortcuts, adds an entry in Windows Settings, and installs the bundled Sthiti and Noto Serif Bengali W94 fonts for your account in `%LOCALAPPDATA%\Microsoft\Windows\Fonts` with per-user font registration so Word and other desktop apps can use them. Uninstall from Windows Settings or with `Uninstall.exe`.
 
 ## Converter submodule
 

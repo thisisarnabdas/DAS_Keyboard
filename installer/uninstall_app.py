@@ -160,10 +160,6 @@ def uninstall(target: Path) -> None:
     stop_running_apps(target)
     remove_autostart()
     try:
-        remove_fonts(systemwide=True)
-    except OSError:
-        pass
-    try:
         remove_fonts()
     except OSError:
         pass

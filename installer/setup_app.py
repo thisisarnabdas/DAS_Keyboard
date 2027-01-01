@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""DAS Keyboard Windows installer with system-wide font setup."""
+"""DAS Keyboard per-user Windows installer."""
 
 from __future__ import annotations
 

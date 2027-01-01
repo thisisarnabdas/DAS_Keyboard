@@ -59,8 +59,8 @@ interface, and a small set of external tools and packaging files.
 - `assets/layouts/`: bundled runtime layout XML files; the app always loads these and does
   not check external layout folders.
 - `assets/das_bird.png`, `assets/das_keyboard.ico`: supplied bird branding.
-- `vendor/`: `ansi2unicode` separate repository mounted as the `vendor/ansi2unicode` git submodule (with Noto Serif Bengali W94 fonts and OFL license), TinyASR runtime/models (`vendor/tinyasr/`) and licenses. The installer registers both Sthiti and Noto Serif Bengali W94 system-wide in `C:\Windows\Fonts` and links common office fonts to Noto Serif Bengali W94 for other apps; the uninstaller removes both families and the links.
-- `installer/`: installer and uninstaller logic, shared PySide6 Material 3 installer UI widgets and system-wide font registration plus office font-linking helpers.
+- `vendor/`: `ansi2unicode` separate repository mounted as the `vendor/ansi2unicode` git submodule (with Noto Serif Bengali W94 fonts and OFL license), TinyASR runtime/models (`vendor/tinyasr/`) and licenses. The installer registers both Sthiti and Noto Serif Bengali W94 for the current user in `%LOCALAPPDATA%\Microsoft\Windows\Fonts` and `HKCU\Software\Microsoft\Windows NT\CurrentVersion\Fonts`; the uninstaller removes both families.
+- `installer/`: installer and uninstaller logic, shared PySide6 Material 3 installer UI widgets and per-user font registration helpers.
 - `tests/`: unittest suite; run with `python -m unittest discover -s tests -v`.
 
 ## Runtime data flow

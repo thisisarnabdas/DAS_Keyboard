@@ -173,56 +173,27 @@ class FontInstallerTests(unittest.TestCase):
             install_fonts(self.source, self.fonts_dir, self.register_key)
         self.assertFalse(self.fonts_dir.exists())
 
-    def test_systemwide_install_registers_font_links_and_cleans_up(self):
-        link_key = rf"Software\DAS Keyboard Tests\FontLinks-{int(time.time() * 1000)}"
-        try:
-            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, link_key) as key:
-                winreg.SetValueEx(
-                    key,
-                    "Calibri",
-                    0,
-                    winreg.REG_MULTI_SZ,
-                    ["EXISTING.TTF,Existing Font"],
-                )
-            installed = install_fonts(
-                self.source,
-                self.fonts_dir,
-                self.register_key,
-                unicode_source_dir=self.unicode_source,
-                systemwide=True,
-                hive=winreg.HKEY_CURRENT_USER,
-                font_link_key=link_key,
+    def test_default_font_folder_is_per_user(self):
+        with mock.patch.dict(
+            "os.environ", {"LOCALAPPDATA": r"C:\Users\Test\AppData\Local"}
+        ):
+            self.assertEqual(
+                font_install.default_fonts_dir(),
+                Path(r"C:\Users\Test\AppData\Local\Microsoft\Windows\Fonts"),
             )
-            self.assertEqual(len(installed), 8)
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, link_key) as key:
-                calibri, _kind = winreg.QueryValueEx(key, "Calibri")
-                aptos, _kind = winreg.QueryValueEx(key, "Aptos")
-            self.assertEqual(calibri[0], "NotoSerifBengaliW94-Regular.ttf,Noto Serif Bengali W94")
-            self.assertIn("EXISTING.TTF,Existing Font", calibri)
-            self.assertEqual(aptos, ["NotoSerifBengaliW94-Regular.ttf,Noto Serif Bengali W94"])
 
-            remove_fonts(
-                self.fonts_dir,
-                self.register_key,
-                systemwide=True,
-                hive=winreg.HKEY_CURRENT_USER,
-                font_link_key=link_key,
-            )
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, link_key) as key:
-                calibri, _kind = winreg.QueryValueEx(key, "Calibri")
-                self.assertEqual(calibri, ["EXISTING.TTF,Existing Font"])
-                with self.assertRaises(OSError):
-                    winreg.QueryValueEx(key, "Aptos")
-        finally:
-            for path in (
-                link_key + r"\Calibri",
-                link_key,
-                r"Software\DAS Keyboard Tests",
-            ):
-                try:
-                    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, path)
-                except OSError:
-                    pass
+    def test_installer_has_no_systemwide_or_admin_path(self):
+        import inspect
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parent.parent
+        self.assertNotIn(
+            "systemwide", inspect.signature(install_fonts).parameters
+        )
+        self.assertFalse(hasattr(font_install, "configure_font_links"))
+        for spec in ("installer/setup.spec", "installer/uninstall.spec"):
+            text = (root / spec).read_text(encoding="utf-8")
+            self.assertNotIn("uac_admin=True", text)
 
     def test_locate_fonts_handles_source_and_frozen_layouts(self):
         direct = self.source.parent / "direct"

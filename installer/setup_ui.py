@@ -163,7 +163,6 @@ class SetupWindow(M3InstallerWindow):
             install_fonts(
                 locate_fonts_dir(self.target),
                 unicode_source_dir=locate_unicode_fonts_dir(self.target),
-                systemwide=True,
             )
             self._queue.put(("progress", 96.5, "Creating shortcuts..."))
             create_shortcuts(self.target, desktop=desktop)
