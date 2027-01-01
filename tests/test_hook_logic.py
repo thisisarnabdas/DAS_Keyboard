@@ -34,7 +34,15 @@ class HookModeTests(unittest.TestCase):
         self.hook = GlobalDASKEYHook(
             layouts=self.layouts,
             start_mode="english",
-            hotkeys={"classic": "B", "unicode": "V", "english": "E", "voice": "M"},
+            hotkeys={
+                "classic": "1",
+                "unicode": "2",
+                "english": "3",
+                "voice": "WIN",
+                "converter": "4",
+                "viewer": "5",
+                "settings": "6",
+            },
             announce=False,
         )
 
@@ -49,9 +57,21 @@ class HookModeTests(unittest.TestCase):
             except queue.Empty:
                 return events
 
-    def press(self, vk: int, *, ctrl=False, alt=False, shift=False, down=True):
+    def press(
+        self,
+        vk: int,
+        *,
+        ctrl=False,
+        alt=False,
+        shift=False,
+        win=False,
+        rctrl=False,
+        down=True,
+    ):
         with mock.patch.object(
-            self.hook, "_modifier_state", return_value=(ctrl, alt, shift)
+            self.hook,
+            "_modifier_state",
+            return_value=(ctrl, alt, shift, win, rctrl),
         ):
             return self.hook._handle_key_event(kbd(vk), WM_KEYDOWN if down else WM_KEYUP)
 
@@ -87,67 +107,129 @@ class HookModeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.hook.set_mode("bogus")
 
-    def test_hotkeys_switch_directly_and_release_resets_chord(self):
-        self.assertTrue(self.press(ord("B"), ctrl=True, alt=True))
+    def test_right_ctrl_hotkeys_switch_modes_and_reset_on_release(self):
+        self.assertTrue(self.press(ord("1"), ctrl=True, rctrl=True))
         self.assertEqual(self.hook.mode, "classic")
         self.assertEqual(self.drain(), [("mode", "classic")])
         # Auto-repeat key-downs must not repeat transitions.
-        self.assertTrue(self.press(ord("B"), ctrl=True, alt=True))
+        self.assertTrue(self.press(ord("1"), ctrl=True, rctrl=True))
         self.assertEqual(self.drain(), [])
-        self.assertTrue(self.press(ord("B"), ctrl=True, alt=True, down=False))
-        self.assertFalse(self.press(ord("B"), ctrl=True, alt=True, down=False))
+        self.assertTrue(self.press(ord("1"), ctrl=True, rctrl=True, down=False))
+        self.assertFalse(self.press(ord("1"), ctrl=True, rctrl=True, down=False))
 
-        self.assertTrue(self.press(ord("V"), ctrl=True, alt=True))
+        self.assertTrue(self.press(ord("2"), ctrl=True, rctrl=True))
         self.assertEqual(self.hook.mode, "unicode")
         self.assertEqual(self.drain(), [("mode", "unicode")])
-        self.assertTrue(self.press(ord("V"), ctrl=True, alt=True, down=False))
+        self.assertTrue(self.press(ord("2"), ctrl=True, rctrl=True, down=False))
 
-        self.assertTrue(self.press(ord("E"), ctrl=True, alt=True))
+        self.assertTrue(self.press(ord("3"), ctrl=True, rctrl=True))
         self.assertEqual(self.hook.mode, "english")
         self.assertEqual(self.drain(), [("mode", "english")])
-        self.assertTrue(self.press(ord("E"), ctrl=True, alt=True, down=False))
+        self.assertTrue(self.press(ord("3"), ctrl=True, rctrl=True, down=False))
 
-    def test_hotkey_requires_ctrl_alt_without_shift(self):
-        self.assertFalse(self.press(ord("V"), ctrl=True, alt=True, shift=True))
-        self.assertEqual(self.hook.mode, "english")
-        self.assertFalse(self.press(ord("V"), ctrl=True, alt=False))
+    def test_right_ctrl_hotkey_requires_right_ctrl_without_alt_shift_win(self):
+        for extra in (
+            {"alt": True},
+            {"shift": True},
+            {"win": True},
+        ):
+            self.assertFalse(
+                self.press(ord("2"), ctrl=True, rctrl=True, **extra)
+            )
+        self.assertFalse(self.press(ord("2"), ctrl=True))
         self.assertEqual(self.hook.mode, "english")
         self.assertEqual(self.drain(), [])
 
+    def test_right_ctrl_tool_hotkeys_post_actions(self):
+        self.hook.set_mode("unicode")
+        self.drain()
+        for key, action in (("4", "converter"), ("5", "viewer"), ("6", "settings")):
+            self.assertTrue(self.press(ord(key), ctrl=True, rctrl=True))
+            self.assertTrue(self.press(ord(key), ctrl=True, rctrl=True, down=False))
+        self.assertEqual(
+            self.drain(),
+            [
+                ("action", "converter"),
+                ("action", "viewer"),
+                ("action", "settings"),
+            ],
+        )
+        self.assertEqual(self.hook.mode, "unicode")
+
     def test_custom_hotkeys_replace_defaults(self):
-        self.hook.set_hotkeys({"classic": "K", "unicode": "U", "english": "Q", "voice": "W"})
-        # Old B and M are no longer hotkeys, so they pass through with Ctrl+Alt held.
-        self.assertFalse(self.press(ord("B"), ctrl=True, alt=True))
-        self.assertFalse(self.press(ord("M"), ctrl=True, alt=True))
+        self.hook.set_hotkeys(
+            {
+                "classic": "7",
+                "unicode": "8",
+                "english": "9",
+                "converter": "0",
+                "viewer": "4",
+                "settings": "5",
+                "voice": "G",
+            }
+        )
+        # Old Right Ctrl+1 mode shortcut and Ctrl+Win no longer trigger.
+        self.assertFalse(self.press(ord("1"), ctrl=True, rctrl=True))
+        self.assertFalse(
+            self.press(global_hook.VK_LWIN, ctrl=True)
+        )
         self.assertEqual(self.hook.mode, "english")
-        self.assertTrue(self.press(ord("U"), ctrl=True, alt=True))
+        self.assertEqual(self.drain(), [])
+
+        self.assertTrue(self.press(ord("8"), ctrl=True, rctrl=True))
         self.assertEqual(self.hook.mode, "unicode")
         self.assertEqual(self.drain(), [("mode", "unicode")])
-        self.assertTrue(self.press(ord("U"), ctrl=True, alt=True, down=False))
-        self.assertTrue(self.press(ord("K"), ctrl=True, alt=True))
+        self.assertTrue(self.press(ord("8"), ctrl=True, rctrl=True, down=False))
+        self.assertTrue(self.press(ord("7"), ctrl=True, rctrl=True))
         self.assertEqual(self.hook.mode, "classic")
-        self.assertTrue(self.press(ord("K"), ctrl=True, alt=True, down=False))
-        self.assertTrue(self.press(ord("Q"), ctrl=True, alt=True))
+        self.assertTrue(self.press(ord("7"), ctrl=True, rctrl=True, down=False))
+        self.assertTrue(self.press(ord("9"), ctrl=True, rctrl=True))
         self.assertEqual(self.hook.mode, "english")
+        self.assertTrue(self.press(ord("9"), ctrl=True, rctrl=True, down=False))
         self.assertEqual(self.drain(), [("mode", "classic"), ("mode", "english")])
-        self.assertTrue(self.press(ord("Q"), ctrl=True, alt=True, down=False))
-        self.assertTrue(self.press(ord("W"), ctrl=True, alt=True))
+
+        self.assertTrue(self.press(ord("0"), ctrl=True, rctrl=True))
+        self.assertTrue(self.press(ord("4"), ctrl=True, rctrl=True))
+        self.assertTrue(self.press(ord("5"), ctrl=True, rctrl=True))
+        self.assertEqual(
+            self.drain(),
+            [
+                ("action", "converter"),
+                ("action", "viewer"),
+                ("action", "settings"),
+            ],
+        )
+        self.assertTrue(self.press(ord("G"), ctrl=True))
         self.assertEqual(self.hook.mode, "english")
         self.assertEqual(self.drain(), [("voice", "toggle")])
 
-    def test_voice_hotkey_toggles_once_per_press_and_keeps_mode(self):
-        self.assertTrue(self.press(ord("M"), ctrl=True, alt=True))
+    def test_voice_hotkey_ctrl_win_toggles_once_per_press_and_keeps_mode(self):
+        self.assertTrue(self.press(global_hook.VK_LWIN, ctrl=True))
         self.assertEqual(self.drain(), [("voice", "toggle")])
         self.assertEqual(self.hook.mode, "english")
         # Auto-repeat key-downs must not retrigger voice.
-        self.assertTrue(self.press(ord("M"), ctrl=True, alt=True))
+        self.assertTrue(self.press(global_hook.VK_LWIN, ctrl=True))
         self.assertEqual(self.drain(), [])
-        self.assertTrue(self.press(ord("M"), ctrl=True, alt=True, down=False))
-        self.assertFalse(self.press(ord("M"), ctrl=True, alt=True, down=False))
+        self.assertTrue(
+            self.press(global_hook.VK_LWIN, ctrl=True, down=False)
+        )
+        self.assertFalse(
+            self.press(global_hook.VK_LWIN, ctrl=True, down=False)
+        )
         self.assertEqual(self.drain(), [])
-        # Voice hotkey also requires Ctrl+Alt without Shift.
-        self.assertFalse(self.press(ord("M"), ctrl=True, alt=True, shift=True))
-        self.assertFalse(self.press(ord("M"), ctrl=True, alt=False))
+        # Right Windows key works too, and Alt or Shift blocks the chord.
+        self.assertTrue(self.press(global_hook.VK_RWIN, ctrl=True))
+        self.assertTrue(
+            self.press(global_hook.VK_RWIN, ctrl=True, down=False)
+        )
+        self.assertEqual(self.drain(), [("voice", "toggle")])
+        self.assertFalse(
+            self.press(global_hook.VK_LWIN, ctrl=True, alt=True)
+        )
+        self.assertFalse(
+            self.press(global_hook.VK_LWIN, ctrl=True, shift=True)
+        )
+        self.assertFalse(self.press(global_hook.VK_LWIN, ctrl=False))
         self.assertEqual(self.drain(), [])
 
     def test_unicode_typing_swallows_keydown_and_keyup(self):
@@ -184,6 +266,8 @@ class HookModeTests(unittest.TestCase):
         self.drain()
         self.assertFalse(self.press(ord("J"), ctrl=True))
         self.assertFalse(self.press(ord("J"), alt=True))
+        # Plain Ctrl+1 is not a mode hotkey; only Right Ctrl+1 is.
+        self.assertFalse(self.press(ord("1"), ctrl=True))
         self.assertEqual(self.hook.engine.text, "")
 
     def test_classic_mode_typing(self):
@@ -214,8 +298,13 @@ class HookModeTests(unittest.TestCase):
 
     def test_alt_flag_from_hook_struct_counts_as_alt(self):
         with mock.patch.object(global_hook.user32, "GetAsyncKeyState", return_value=0):
-            ctrl, alt, shift = GlobalDASKEYHook._modifier_state(kbd(0x4A, LLKHF_ALTDOWN))
-            self.assertEqual((ctrl, alt, shift), (False, True, False))
+            ctrl, alt, shift, win, rctrl = GlobalDASKEYHook._modifier_state(
+                kbd(0x4A, LLKHF_ALTDOWN)
+            )
+            self.assertEqual(
+                (ctrl, alt, shift, win, rctrl),
+                (False, True, False, False, False),
+            )
 
     def test_actions_from_one_key_are_batched_into_one_sendinput_call(self):
         calls = []

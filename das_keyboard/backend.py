@@ -17,12 +17,14 @@ from . import autostart
 from .global_hook import GlobalDASKEYHook
 from .layout import load_classic_layout, load_unicode_layout
 from .modes import (
+    ACTION_HOTKEYS,
     DEFAULT_HOTKEYS,
     MODES,
+    VOICE_ALLOWED_KEYS,
 )
 
 APP_NAME = "DAS Keyboard"
-APP_VERSION = "1.2"
+APP_VERSION = "1.3"
 APP_ID = "DASKeyboard"
 
 
@@ -30,10 +32,13 @@ APP_ID = "DASKeyboard"
 class Settings:
     mode: str = "english"
     always_on_top: bool = True
-    hotkey_classic: str = "B"
-    hotkey_unicode: str = "V"
-    hotkey_english: str = "E"
-    hotkey_voice: str = "M"
+    hotkey_classic: str = "1"
+    hotkey_unicode: str = "2"
+    hotkey_english: str = "3"
+    hotkey_voice: str = "WIN"
+    hotkey_converter: str = "4"
+    hotkey_viewer: str = "5"
+    hotkey_settings: str = "6"
     appearance: str = "dark"
     pill_x: int | None = None
     pill_y: int | None = None
@@ -46,8 +51,15 @@ def default_settings_path() -> Path:
     return Path(base) / APP_ID / "settings.json"
 
 
-def _valid_letter(value) -> bool:
-    return isinstance(value, str) and len(value) == 1 and value.isalpha() and value.isascii()
+def _valid_digit(value) -> bool:
+    return isinstance(value, str) and len(value) == 1 and value.isascii() and value.isdigit()
+
+
+def _valid_voice_key(value) -> bool:
+    if not isinstance(value, str):
+        return False
+    upper = value.upper()
+    return upper == "WIN" or upper in VOICE_ALLOWED_KEYS
 
 
 def _parse_int(value) -> int | None:
@@ -81,14 +93,17 @@ def load_settings(path: str | os.PathLike[str]) -> Settings:
     elif data.get("theme") in ("light", "dark"):
         settings.appearance = data["theme"]
 
-    for name, default in (
-        ("hotkey_classic", DEFAULT_HOTKEYS["classic"]),
-        ("hotkey_unicode", DEFAULT_HOTKEYS["unicode"]),
-        ("hotkey_english", DEFAULT_HOTKEYS["english"]),
-        ("hotkey_voice", DEFAULT_HOTKEYS["voice"]),
-    ):
-        value = data.get(name)
-        setattr(settings, name, value.upper() if _valid_letter(value) else default)
+    for name in ACTION_HOTKEYS:
+        value = data.get(f"hotkey_{name}")
+        setattr(
+            settings,
+            f"hotkey_{name}",
+            value if _valid_digit(value) else DEFAULT_HOTKEYS[name],
+        )
+    voice = data.get("hotkey_voice")
+    settings.hotkey_voice = (
+        voice.upper() if _valid_voice_key(voice) else DEFAULT_HOTKEYS["voice"]
+    )
 
     for name in ("pill_x", "pill_y"):
         value = _parse_int(data.get(name))
@@ -123,6 +138,9 @@ class Backend:
             "unicode": self.settings.hotkey_unicode,
             "english": self.settings.hotkey_english,
             "voice": self.settings.hotkey_voice,
+            "converter": self.settings.hotkey_converter,
+            "viewer": self.settings.hotkey_viewer,
+            "settings": self.settings.hotkey_settings,
         }
         self.hook = GlobalDASKEYHook(
             layouts=self.layouts,
@@ -152,9 +170,10 @@ class Backend:
         self.hook.set_mode(mode)
         return True
 
-    def drain_hook_events(self) -> tuple[str | None, bool]:
+    def drain_hook_events(self) -> tuple[str | None, bool, list[str]]:
         latest: str | None = None
         voice_toggle = False
+        actions: list[str] = []
         while True:
             try:
                 kind, value = self.hook.events.get_nowait()
@@ -164,24 +183,44 @@ class Backend:
                 latest = str(value)
             elif kind == "voice":
                 voice_toggle = True
-        return latest, voice_toggle
+            elif kind == "action":
+                actions.append(str(value))
+        return latest, voice_toggle, actions
 
-    def set_hotkeys(self, classic: str, unicode: str, english: str, voice: str) -> bool:
-        letters = [classic.upper(), unicode.upper(), english.upper(), voice.upper()]
-        if any(not _valid_letter(letter) for letter in letters) or len(set(letters)) != 4:
+    def set_hotkeys(
+        self,
+        classic: str,
+        unicode: str,
+        english: str,
+        voice: str,
+        converter: str,
+        viewer: str,
+        settings_key: str,
+    ) -> bool:
+        actions = [classic, unicode, english, converter, viewer, settings_key]
+        if any(not _valid_digit(key) for key in actions) or len(set(actions)) != len(actions):
+            return False
+        voice_key = voice.upper()
+        if not _valid_voice_key(voice_key):
             return False
         self.hotkeys.update(
             {
-                "classic": letters[0],
-                "unicode": letters[1],
-                "english": letters[2],
-                "voice": letters[3],
+                "classic": actions[0],
+                "unicode": actions[1],
+                "english": actions[2],
+                "voice": voice_key,
+                "converter": actions[3],
+                "viewer": actions[4],
+                "settings": actions[5],
             }
         )
-        self.settings.hotkey_classic = letters[0]
-        self.settings.hotkey_unicode = letters[1]
-        self.settings.hotkey_english = letters[2]
-        self.settings.hotkey_voice = letters[3]
+        self.settings.hotkey_classic = actions[0]
+        self.settings.hotkey_unicode = actions[1]
+        self.settings.hotkey_english = actions[2]
+        self.settings.hotkey_voice = voice_key
+        self.settings.hotkey_converter = actions[3]
+        self.settings.hotkey_viewer = actions[4]
+        self.settings.hotkey_settings = actions[5]
         self.hook.set_hotkeys(self.hotkeys)
         return True
 

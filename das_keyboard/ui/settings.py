@@ -7,6 +7,7 @@ from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
+from ..modes import VOICE_ALLOWED_KEYS
 from ..theme import (
     SHAPE_SMALL,
     Theme,
@@ -24,7 +25,18 @@ from .select import M3ComboBox
 class _HotkeyRow(QWidget):
     changed = Signal()
 
-    def __init__(self, caption: str, icon_name: str, theme: Theme, letter: str, parent=None) -> None:
+    def __init__(
+        self,
+        caption: str,
+        icon_name: str,
+        theme: Theme,
+        letter: str,
+        parent=None,
+        *,
+        prefix: str = "Right Ctrl +",
+        items: list[str] | None = None,
+        value_labels: dict[str, str] | None = None,
+    ) -> None:
         super().__init__(parent)
         self._theme = theme
         layout = QHBoxLayout(self)
@@ -40,17 +52,25 @@ class _HotkeyRow(QWidget):
         self.label.setFont(m3_font("body_large"))
         layout.addWidget(self.label)
         layout.addStretch(1)
-        self.prefix = QLabel("Ctrl + Alt +", self)
+        self.prefix = QLabel(prefix, self)
         self.prefix.setFont(m3_font("body_medium"))
         layout.addWidget(self.prefix)
+        self._items = list(items) if items is not None else [str(d) for d in range(10)]
+        labels = value_labels or {}
+        self._display_to_value = {
+            display: labels.get(display, display.upper()) for display in self._items
+        }
+        self._value_to_display = {
+            value: display for display, value in self._display_to_value.items()
+        }
         self.combo = M3ComboBox(theme, self)
-        self.combo.addItems([chr(c) for c in range(ord("A"), ord("Z") + 1)])
-        self.combo.setCurrentText(letter.upper())
-        self.combo.setFixedSize(84, 56)
+        self.combo.addItems(self._items)
+        self.set_letter(letter)
+        self.combo.setFixedSize(84, 44)
         self.combo.setAccessibleName(caption)
         self.combo.currentTextChanged.connect(lambda _text: self.changed.emit())
         layout.addWidget(self.combo)
-        self.setFixedHeight(64)
+        self.setFixedHeight(48)
 
     def _paint_icon(self, event) -> None:
         painter = QPainter(self.icon_holder)
@@ -58,11 +78,14 @@ class _HotkeyRow(QWidget):
         painter.end()
 
     def letter(self) -> str:
-        return self.combo.currentText()
+        text = self.combo.currentText()
+        return self._display_to_value.get(text, text.upper())
 
     def set_letter(self, letter: str) -> None:
+        value = letter.upper()
+        display = self._value_to_display.get(value, value)
         self.combo.blockSignals(True)
-        self.combo.setCurrentText(letter.upper())
+        self.combo.setCurrentText(display)
         self.combo.blockSignals(False)
 
     def set_theme(self, theme: Theme) -> None:
@@ -82,7 +105,7 @@ class _AboutRow(QWidget):
         self._theme = theme
         self._hover = False
         self._pressed = False
-        self.setFixedHeight(56)
+        self.setFixedHeight(48)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -174,7 +197,7 @@ class _AboutRow(QWidget):
 
 class SettingsWindow(M3Dialog):
     launch_on_startup_changed = Signal(bool)
-    hotkeys_changed = Signal(str, str, str, str)
+    hotkeys_changed = Signal(str, str, str, str, str, str, str)
     appearance_changed = Signal(str)
     about_requested = Signal()
 
@@ -194,11 +217,45 @@ class SettingsWindow(M3Dialog):
         self.startup_switch = self._add_toggle_row("power", "Launch on System Startup", bool(autostart_enabled))
 
         self._add_section_label("Shortcuts")
-        self.classic_row = _HotkeyRow("Classic Hotkey", "keyboard", theme, hotkeys.get("classic", "B"), self)
-        self.unicode_row = _HotkeyRow("Unicode Hotkey", "keyboard", theme, hotkeys.get("unicode", "V"), self)
-        self.english_row = _HotkeyRow("English Hotkey", "keyboard", theme, hotkeys.get("english", "E"), self)
-        self.voice_row = _HotkeyRow("Voice Typing Hotkey", "mic", theme, hotkeys.get("voice", "M"), self)
-        for row in (self.classic_row, self.unicode_row, self.english_row, self.voice_row):
+        self.classic_row = _HotkeyRow(
+            "Classic Hotkey", "keyboard", theme, hotkeys.get("classic", "1"), self
+        )
+        self.unicode_row = _HotkeyRow(
+            "Unicode Hotkey", "keyboard", theme, hotkeys.get("unicode", "2"), self
+        )
+        self.english_row = _HotkeyRow(
+            "English Hotkey", "keyboard", theme, hotkeys.get("english", "3"), self
+        )
+        self.voice_row = _HotkeyRow(
+            "Voice Typing Hotkey",
+            "mic",
+            theme,
+            hotkeys.get("voice", "WIN"),
+            self,
+            prefix="Ctrl +",
+            items=["Win", *VOICE_ALLOWED_KEYS],
+            value_labels={"Win": "WIN"},
+        )
+        self.voice_row.combo.setFixedWidth(104)
+        self.converter_row = _HotkeyRow(
+            "Converter Hotkey", "swap", theme, hotkeys.get("converter", "4"), self
+        )
+        self.viewer_row = _HotkeyRow(
+            "Layout Viewer Hotkey", "keyboard", theme, hotkeys.get("viewer", "5"), self
+        )
+        self.settings_row = _HotkeyRow(
+            "Settings Hotkey", "settings", theme, hotkeys.get("settings", "6"), self
+        )
+        self._hotkey_rows = (
+            self.classic_row,
+            self.unicode_row,
+            self.english_row,
+            self.voice_row,
+            self.converter_row,
+            self.viewer_row,
+            self.settings_row,
+        )
+        for row in self._hotkey_rows:
             self.body.addWidget(row)
             row.changed.connect(self._emit_hotkeys)
 
@@ -209,7 +266,7 @@ class SettingsWindow(M3Dialog):
         appearance_row.setSpacing(16)
         self.appearance_widget = QWidget(self)
         self.appearance_widget.setLayout(appearance_row)
-        self.appearance_widget.setFixedHeight(56)
+        self.appearance_widget.setFixedHeight(48)
         self.appearance_icon = QWidget(self.appearance_widget)
         self.appearance_icon.setFixedSize(24, 24)
         self.appearance_icon.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
@@ -229,7 +286,7 @@ class SettingsWindow(M3Dialog):
 
         self.about_row = _AboutRow("About DAS Keyboard", theme, self)
         self.about_row.clicked.connect(self.about_requested.emit)
-        self.body.addSpacing(8)
+        self.body.addSpacing(4)
         self.body.addWidget(self.about_row)
 
         self.startup_switch.toggled.connect(self.launch_on_startup_changed.emit)
@@ -242,10 +299,10 @@ class SettingsWindow(M3Dialog):
     def _add_section_label(self, text: str) -> None:
         label = QLabel(text, self)
         label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        label.setMinimumHeight(36)
+        label.setMinimumHeight(28)
         label.setContentsMargins(16, 0, 0, 0)
         label.setFont(m3_font("label_large"))
-        self.body.addSpacing(8)
+        self.body.addSpacing(4)
         self.body.addWidget(label)
         if not hasattr(self, "_section_labels"):
             self._section_labels = []
@@ -273,7 +330,7 @@ class SettingsWindow(M3Dialog):
         switch = M3Switch(self._theme, checked=checked, parent=row)
         switch.setAccessibleName(caption)
         layout.addWidget(switch)
-        row.setFixedHeight(56)
+        row.setFixedHeight(48)
         self.body.addWidget(row)
         if not hasattr(self, "_toggle_labels"):
             self._toggle_labels = []
@@ -287,6 +344,9 @@ class SettingsWindow(M3Dialog):
                 self.unicode_row.letter(),
                 self.english_row.letter(),
                 self.voice_row.letter(),
+                self.converter_row.letter(),
+                self.viewer_row.letter(),
+                self.settings_row.letter(),
             )
 
     # State sync
@@ -294,21 +354,24 @@ class SettingsWindow(M3Dialog):
         self._syncing = True
         try:
             self.startup_switch.setChecked(bool(autostart_enabled))
-            self.classic_row.set_letter(hotkeys.get("classic", "B"))
-            self.unicode_row.set_letter(hotkeys.get("unicode", "V"))
-            self.english_row.set_letter(hotkeys.get("english", "E"))
-            self.voice_row.set_letter(hotkeys.get("voice", "M"))
+            self._set_row_hotkeys(hotkeys)
             self.appearance_segment.set_current(getattr(settings, "appearance", "dark"))
         finally:
             self._syncing = False
 
+    def _set_row_hotkeys(self, hotkeys: dict) -> None:
+        self.classic_row.set_letter(hotkeys.get("classic", "1"))
+        self.unicode_row.set_letter(hotkeys.get("unicode", "2"))
+        self.english_row.set_letter(hotkeys.get("english", "3"))
+        self.voice_row.set_letter(hotkeys.get("voice", "WIN"))
+        self.converter_row.set_letter(hotkeys.get("converter", "4"))
+        self.viewer_row.set_letter(hotkeys.get("viewer", "5"))
+        self.settings_row.set_letter(hotkeys.get("settings", "6"))
+
     def set_hotkeys(self, hotkeys: dict) -> None:
         self._syncing = True
         try:
-            self.classic_row.set_letter(hotkeys.get("classic", "B"))
-            self.unicode_row.set_letter(hotkeys.get("unicode", "V"))
-            self.english_row.set_letter(hotkeys.get("english", "E"))
-            self.voice_row.set_letter(hotkeys.get("voice", "M"))
+            self._set_row_hotkeys(hotkeys)
         finally:
             self._syncing = False
 
@@ -329,10 +392,8 @@ class SettingsWindow(M3Dialog):
         for label in getattr(self, "_section_labels", []):
             set_label_color(label, theme.primary)
         if hasattr(self, "classic_row"):
-            self.classic_row.set_theme(theme)
-            self.unicode_row.set_theme(theme)
-            self.english_row.set_theme(theme)
-            self.voice_row.set_theme(theme)
+            for row in self._hotkey_rows:
+                row.set_theme(theme)
             self.appearance_segment.set_theme(theme)
             self.about_row.set_theme(theme)
             self.startup_switch.set_theme(theme)

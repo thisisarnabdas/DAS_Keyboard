@@ -26,14 +26,26 @@ MODE_TOOLTIPS = {
 }
 
 DEFAULT_HOTKEYS = {
-    "classic": "B",
-    "unicode": "V",
-    "english": "E",
-    "voice": "M",
+    "classic": "1",
+    "unicode": "2",
+    "english": "3",
+    "voice": "WIN",
+    "converter": "4",
+    "viewer": "5",
+    "settings": "6",
 }
 
+# Common Ctrl shortcuts that must not be taken over by a custom voice key.
+VOICE_RESERVED_KEYS = frozenset("ABCDFHILNOPRSTUVWXYZ")
+VOICE_ALLOWED_KEYS = tuple(
+    letter
+    for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    if letter not in VOICE_RESERVED_KEYS
+)
+ACTION_HOTKEYS = ("classic", "unicode", "english", "converter", "viewer", "settings")
 
-def hotkey_text(letter: str) -> str:
-    """Format a single-letter hotkey as Ctrl + Alt + X."""
 
-    return f"Ctrl + Alt + {letter.upper()}"
+def hotkey_text(key: str) -> str:
+    """Format a single-key hotkey as Right Ctrl + key."""
+
+    return f"Right Ctrl + {str(key).upper()}"

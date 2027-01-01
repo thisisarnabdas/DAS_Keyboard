@@ -3,9 +3,10 @@
 This module is the backend for main.py (DAS Keyboard). It can also be run
 alone for diagnostics with:  .venv\\Scripts\\python.exe global_hook.py
 Modes are classic, unicode and english. Default hotkeys are
-Ctrl+Alt+B (Classic), Ctrl+Alt+V (Unicode) and Ctrl+Alt+E (English); the UI
-can change them at runtime. The hook starts in English pass-through mode by
-default.
+Right Ctrl+1 (Classic), Right Ctrl+2 (Unicode), Right Ctrl+3 (English),
+Right Ctrl+4 (Converter), Right Ctrl+5 (Layout Viewer), Right Ctrl+6
+(Settings) and Ctrl+Win (voice typing); the UI can change them at runtime.
+The hook starts in English pass-through mode by default.
 
 How it works:
 - SetWindowsHookExW(WH_KEYBOARD_LL) watches physical key presses.
@@ -40,7 +41,7 @@ from ctypes import wintypes
 
 from .engine import Action, TypingEngine
 from .layout import load_classic_layout, load_unicode_layout
-from .modes import DEFAULT_HOTKEYS, MODES
+from .modes import ACTION_HOTKEYS, DEFAULT_HOTKEYS, MODES, VOICE_ALLOWED_KEYS
 
 # ---------------------------------------------------------------------------
 # Win32 constants
@@ -71,6 +72,9 @@ VK_CONTROL = 0x11
 VK_MENU = 0x12
 VK_LEFT = 0x25
 VK_RIGHT = 0x27
+VK_LWIN = 0x5B
+VK_RWIN = 0x5C
+VK_RCONTROL = 0xA3
 
 # Stamped on every event our worker injects. This lets the optional test mode
 # tell our own injected output apart from simulated physical test input.
@@ -250,7 +254,7 @@ class GlobalDASKEYHook:
         self.mode = "english"
         self._hotkeys = dict(DEFAULT_HOTKEYS)
         self._hotkey_map: dict[int, str] = {}
-        self._hotkey_vks: frozenset[int] = frozenset()
+        self._voice_hotkey = DEFAULT_HOTKEYS["voice"]
         self.set_hotkeys(hotkeys or {}, post=False)
 
         # UI-facing thread-safe notifications: ("mode", mode_name) tuples.
@@ -268,7 +272,7 @@ class GlobalDASKEYHook:
 
         # Kept only by the hook thread.
         self._swallowed_vks: set[int] = set()
-        self._hotkey_held = False
+        self._captured_vks: set[int] = set()
 
         self._apply_mode(start_mode if start_mode in MODES else "english")
 
@@ -283,18 +287,28 @@ class GlobalDASKEYHook:
 
     def set_hotkeys(self, hotkeys: dict, *, post: bool = False) -> None:
         merged = dict(DEFAULT_HOTKEYS)
-        for key in ("classic", "unicode", "english", "voice"):
-            value = hotkeys.get(key) if hotkeys else None
-            if isinstance(value, str) and len(value) == 1 and value.isalpha():
-                merged[key] = value.upper()
+        for target in ACTION_HOTKEYS:
+            value = hotkeys.get(target) if hotkeys else None
+            if (
+                isinstance(value, str)
+                and len(value) == 1
+                and value.isascii()
+                and value.isdigit()
+            ):
+                merged[target] = value
+        voice = hotkeys.get("voice") if hotkeys else None
+        if isinstance(voice, str):
+            upper = voice.upper()
+            if upper == "WIN" or upper in VOICE_ALLOWED_KEYS:
+                merged["voice"] = upper
         self._hotkeys = merged
         mapping: dict[int, str] = {}
-        for target in ("classic", "unicode", "english", "voice"):
-            letter = merged.get(target)
-            if letter:
-                mapping[ord(letter)] = target
+        for target in ACTION_HOTKEYS:
+            key = merged.get(target)
+            if key:
+                mapping[ord(key)] = target
         self._hotkey_map = mapping
-        self._hotkey_vks = frozenset(mapping)
+        self._voice_hotkey = merged["voice"]
 
     def _apply_mode(self, mode: str) -> None:
         self.mode = mode
@@ -346,7 +360,7 @@ class GlobalDASKEYHook:
         self._ready.clear()
         self._start_error = None
         self._swallowed_vks = set()
-        self._hotkey_held = False
+        self._captured_vks = set()
         self._out_queue = queue.Queue()
         self._worker_thread = threading.Thread(
             target=self._worker_loop, name="DASKeyboardInjector", daemon=True
@@ -444,43 +458,56 @@ class GlobalDASKEYHook:
         if not (is_down or is_up):
             return False
 
-        hotkey_vks = self._hotkey_vks
         if is_up:
-            if vk in hotkey_vks and self._hotkey_held:
-                self._hotkey_held = False
-                self._swallowed_vks.discard(vk)
-                return True
             if vk in self._swallowed_vks:
                 self._swallowed_vks.discard(vk)
+                self._captured_vks.discard(vk)
                 return True
             return False
 
-        ctrl, alt, shift = self._modifier_state(kbd)
+        if vk in self._captured_vks:
+            return True  # auto-repeat of a captured hotkey key
 
-        # Ctrl+Alt+B / V / E switch modes; Ctrl+Alt+M toggles voice typing.
-        if ctrl and alt and not shift and vk in self._hotkey_map:
-            if not self._hotkey_held:
-                self._hotkey_held = True
-                target = self._hotkey_map[vk]
-                if target == "voice":
-                    self.events.put(("voice", "toggle"))
-                else:
-                    self.set_mode(target)
-                    if self._announce and self._out_queue is not None:
-                        self._out_queue.put(("status", target))
+        ctrl, alt, shift, win, rctrl = self._modifier_state(kbd)
+
+        # Right Ctrl + digit switches modes and opens tools.
+        if rctrl and not alt and not shift and not win and vk in self._hotkey_map:
+            target = self._hotkey_map[vk]
             self._swallowed_vks.add(vk)
+            self._captured_vks.add(vk)
+            if target in MODES:
+                self.set_mode(target)
+                if self._announce and self._out_queue is not None:
+                    self._out_queue.put(("status", target))
+            else:
+                self.events.put(("action", target))
             return True
 
-        # Swallow auto-repeat key-downs of a held hotkey chord too.
-        if vk in hotkey_vks and self._hotkey_held:
+        # Voice typing: Ctrl+Win, or a customizable Ctrl+<allowed letter>.
+        voice = self._voice_hotkey
+        if voice == "WIN":
+            if vk in (VK_LWIN, VK_RWIN) and ctrl and not alt and not shift:
+                self._swallowed_vks.add(vk)
+                self._captured_vks.add(vk)
+                self.events.put(("voice", "toggle"))
+                return True
+        elif (
+            vk == ord(voice)
+            and ctrl
+            and not alt
+            and not shift
+            and not win
+        ):
             self._swallowed_vks.add(vk)
+            self._captured_vks.add(vk)
+            self.events.put(("voice", "toggle"))
             return True
 
         engine = self.engine
         if engine is None:
             return False
-        if ctrl or alt:
-            return False  # leave other Ctrl/Alt shortcuts alone
+        if ctrl or alt or win:
+            return False  # leave other Ctrl/Alt/Win shortcuts alone
 
         result = engine.feed(vk, shift=shift)
         if result.consume:
@@ -493,7 +520,7 @@ class GlobalDASKEYHook:
         return False
 
     @staticmethod
-    def _modifier_state(kbd: KBDLLHOOKSTRUCT) -> tuple[bool, bool, bool]:
+    def _modifier_state(kbd: KBDLLHOOKSTRUCT) -> tuple[bool, bool, bool, bool, bool]:
         """Read the physical modifier state at the time of the event."""
 
         ctrl = bool(user32.GetAsyncKeyState(VK_CONTROL) & 0x8000)
@@ -501,7 +528,11 @@ class GlobalDASKEYHook:
             kbd.flags & LLKHF_ALTDOWN
         )
         shift = bool(user32.GetAsyncKeyState(VK_SHIFT) & 0x8000)
-        return ctrl, alt, shift
+        win = bool(user32.GetAsyncKeyState(VK_LWIN) & 0x8000) or bool(
+            user32.GetAsyncKeyState(VK_RWIN) & 0x8000
+        )
+        rctrl = bool(user32.GetAsyncKeyState(VK_RCONTROL) & 0x8000)
+        return ctrl, alt, shift, win, rctrl
 
     # ------------------------------------------------------------------
     # Worker thread: performs SendInput away from the hook callback
@@ -604,7 +635,9 @@ def main() -> int:
 
     print(
         f"DAS Keyboard hook is running. Mode: {hook.mode}. "
-        "Ctrl+Alt+B = Classic, Ctrl+Alt+V = Unicode, Ctrl+Alt+E = English. "
+        "Right Ctrl+1 = Classic, Right Ctrl+2 = Unicode, Right Ctrl+3 = English, "
+        "Right Ctrl+4 = Converter, Right Ctrl+5 = Layout Viewer, "
+        "Right Ctrl+6 = Settings, Ctrl+Win = Voice. "
         "Press Ctrl+C in this window to quit.",
         flush=True,
     )

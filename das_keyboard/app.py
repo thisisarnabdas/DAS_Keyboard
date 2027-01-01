@@ -269,9 +269,16 @@ class DASKeyboardApp:
     # Mode and appearance
     # ------------------------------------------------------------------
     def _drain_hook_events(self) -> None:
-        latest_mode, voice_toggle = self.backend.drain_hook_events()
+        latest_mode, voice_toggle, actions = self.backend.drain_hook_events()
         if voice_toggle:
             self.toggle_voice_typing()
+        for action in actions:
+            if action == "converter":
+                self.show_converter()
+            elif action == "viewer":
+                self.show_layout_viewer()
+            elif action == "settings":
+                self.show_settings()
         if latest_mode is not None and latest_mode != self.pill.mode():
             self._apply_mode_ui(latest_mode, save=True)
         self._drain_voice_events()
@@ -417,19 +424,41 @@ class DASKeyboardApp:
         self._theme_animation = animation
         animation.start()
 
-    def set_hotkeys(self, classic: str, unicode: str, english: str, voice: str) -> bool:
-        if not self.backend.set_hotkeys(classic, unicode, english, voice):
+    def set_hotkeys(
+        self,
+        classic: str,
+        unicode: str,
+        english: str,
+        voice: str,
+        converter: str,
+        viewer: str,
+        settings_key: str,
+    ) -> bool:
+        if not self.backend.set_hotkeys(
+            classic, unicode, english, voice, converter, viewer, settings_key
+        ):
             return False
         self._update_tray()
         self._schedule_save()
         return True
 
-    def _on_hotkeys_changed(self, classic: str, unicode: str, english: str, voice: str) -> None:
-        if not self.set_hotkeys(classic, unicode, english, voice):
+    def _on_hotkeys_changed(
+        self,
+        classic: str,
+        unicode: str,
+        english: str,
+        voice: str,
+        converter: str,
+        viewer: str,
+        settings_key: str,
+    ) -> None:
+        if not self.set_hotkeys(
+            classic, unicode, english, voice, converter, viewer, settings_key
+        ):
             QMessageBox.warning(
                 self.settings_window,
                 APP_NAME,
-                "Hotkeys must be four different letters.",
+                "Hotkeys must be valid, non-conflicting keys.",
             )
             if self.settings_window is not None:
                 self.settings_window.set_hotkeys(self.hotkeys)
