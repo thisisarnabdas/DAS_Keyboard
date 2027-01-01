@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Advance the DAS Keyboard version by one step on each code change.
+"""Advance the DAS Keyboard version by one step for the next release.
 
 Version sequence: 1.0 -> 1.1 -> ... -> 1.9 -> 2.0 -> 2.1 -> ... -> 2.9 -> 3.0.
-Documentation-only changes do not need a version bump.
+Several local changes pushed together are one increment, never one bump per
+local edit. Documentation-only changes do not need a version bump.
 """
 
 from __future__ import annotations
@@ -100,7 +101,13 @@ def set_version(version: str) -> str:
             text,
             count=1,
         )
-        if badge_count != 1 or line_count != 1:
+        text, alt_count = re.subn(
+            r'alt="Version [0-9]+\.[0-9]+"',
+            f'alt="Version {version}"',
+            text,
+            count=1,
+        )
+        if badge_count != 1 or line_count != 1 or alt_count != 1:
             raise RuntimeError(f"could not update version in {readme}")
         readme.write_text(text, encoding="utf-8")
     return old

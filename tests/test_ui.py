@@ -8,6 +8,7 @@ import os
 import tempfile
 import time
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -87,6 +88,7 @@ else:
                 appearance="light",
                 pill_x=-100,
                 pill_y=50,
+                docx_choice="docx",
             )
             save_settings(self.path, original)
             self.assertEqual(load_settings(self.path), original)
@@ -110,6 +112,7 @@ else:
                         "hotkey_settings": "?",
                         "pill_x": True,
                         "pill_y": 2.5,
+                        "docx_choice": "bogus",
                     }
                 ),
                 encoding="utf-8",
@@ -126,6 +129,7 @@ else:
             self.assertEqual(loaded.hotkey_settings, "6")
             self.assertIsNone(loaded.pill_x)
             self.assertIsNone(loaded.pill_y)
+            self.assertEqual(loaded.docx_choice, "")
 
         def test_legacy_theme_migrates_to_appearance(self):
             self.path.parent.mkdir(parents=True)
@@ -1102,19 +1106,164 @@ else:
             ):
                 window.output_picker.button.clicked.emit()
             self.assertEqual(Path(window.output_dir), out_dir)
-            window.format_combo.setCurrentIndex(4)  # Markdown
+            self.assertEqual(window.format_combo.currentData(), None)
             window.keep_latin_edit.setPlainText("DNA")
             window.file_convert_button.clicked.emit()
             deadline = time.monotonic() + 30
             while window._converting_file and time.monotonic() < deadline:
                 self.pump(0.05)
             self.assertFalse(window._converting_file)
-            output_md = out_dir / "sample_unicode.md"
-            self.assertTrue(output_md.is_file())
-            markdown = output_md.read_text(encoding="utf-8")
-            self.assertIn("DNA", markdown)
-            self.assertIn("নির্দ্বিধায়", markdown)
+            output_odt = out_dir / "sample_unicode.odt"
+            self.assertTrue(output_odt.is_file())
+            with zipfile.ZipFile(output_odt) as archive:
+                content = archive.read("content.xml").decode("utf-8")
+            self.assertIn("DNA", content)
+            self.assertIn("নির্দ্বিধায়", content)
             self.assertTrue(window.file_status.text().startswith("Created:"))
+            self.assertIn("sample_unicode.odt", window.file_status.text())
+
+        def _choose_docx_for_conversion(self, controller):
+            from test_converter import make_sample_docx
+
+            controller.show_converter()
+            self.pump(0.1)
+            window = controller.converter_window
+            window.mode_tabs.set_current("files")
+            window._switch_tab("files")
+            docx = Path(self.tmp.name) / "sample.docx"
+            make_sample_docx(docx)
+            with mock.patch.object(
+                tools_module.QFileDialog,
+                "getOpenFileName",
+                return_value=(str(docx), ""),
+            ):
+                window.file_picker.button.clicked.emit()
+            self.assertEqual(Path(window.selected_file), docx)
+            window.output_dir = str(docx.parent)
+            window.output_picker.set_value(window.output_dir)
+            return window, docx
+
+        def _wait_for_conversion(self, window) -> None:
+            deadline = time.monotonic() + 30
+            while window._converting_file and time.monotonic() < deadline:
+                self.pump(0.05)
+            self.assertFalse(window._converting_file)
+
+        def test_converter_docx_notice_material3_and_use_odt(self):
+            controller = self.make_controller()
+            window, docx = self._choose_docx_for_conversion(controller)
+            window._select_format("docx")
+            window.file_convert_button.clicked.emit()
+            self.assertFalse(window._converting_file)
+            dialog = window.docx_dialog
+            self.assertIsNotNone(dialog)
+            self.assertTrue(dialog.isVisible())
+            self.assertEqual(dialog.headline.text(), "Keep this file as DOCX?")
+            self.assertEqual(
+                dialog.body_label.text(),
+                "Saving as ODF (.odt) helps your data move between computers and "
+                "operating systems without vendor lock-in or license fees. Keeping "
+                "DOCX may limit this, and your document may look or behave "
+                "differently outside Microsoft Word.",
+            )
+            self.assertEqual(
+                dialog.use_odt_button._label, "Use ODT (Recommended)"
+            )
+            self.assertEqual(dialog.keep_docx_button._label, "Keep DOCX")
+            self.assertEqual(
+                dialog.remember_checkbox.text(), "Remember my choice"
+            )
+            self.assertFalse(dialog.remember_checkbox.isChecked())
+            self.assertEqual(dialog.geometry(), window.panel_rect().toRect())
+            self.assertEqual(
+                dialog._progress_anim.duration(), motion.DIALOG_ENTER_DURATION
+            )
+            self.assertEqual(
+                dialog._progress_anim.easingCurve().type(),
+                QEasingCurve.Type.BezierSpline,
+            )
+            self.assertEqual(
+                dialog.remember_checkbox._check_anim.duration(),
+                motion.SELECTION_DURATION,
+            )
+            dialog.remember_checkbox.setChecked(True)
+            self.pump(0.25)
+            self.assertEqual(dialog.remember_checkbox._check, 1.0)
+
+            dialog.close_overlay()
+            self.pump(0.25)
+            self.assertFalse(dialog.isVisible())
+            self.assertFalse(window._converting_file)
+            self.assertEqual(window.last_outputs, {})
+
+            window._select_format("docx")
+            window.file_convert_button.clicked.emit()
+            self.assertTrue(dialog.isVisible())
+            dialog.remember_checkbox.setChecked(False)
+            dialog.use_odt_button.clicked.emit()
+            self.assertTrue(window._converting_file)
+            self.assertEqual(window.format_combo.currentData(), "odt")
+            self._wait_for_conversion(window)
+            output_odt = Path(self.tmp.name) / "sample_unicode.odt"
+            self.assertTrue(output_odt.is_file())
+            with zipfile.ZipFile(output_odt) as archive:
+                content = archive.read("content.xml").decode("utf-8")
+                self.assertEqual(
+                    archive.read("mimetype"),
+                    b"application/vnd.oasis.opendocument.text",
+                )
+            self.assertIn("নির্দ্বিধায়", content)
+            self.assertEqual(list(window.last_outputs), ["odt"])
+            self.assertFalse((Path(self.tmp.name) / "sample_unicode.docx").exists())
+            self.pump(0.25)
+            self.assertFalse(dialog.isVisible())
+            self.assertEqual(window.docx_choice, "")
+
+        def test_converter_docx_notice_remember_keep_docx(self):
+            controller = self.make_controller()
+            window, _docx = self._choose_docx_for_conversion(controller)
+            window._select_format("docx")
+            window.file_convert_button.clicked.emit()
+            dialog = window.docx_dialog
+            self.assertTrue(dialog.isVisible())
+            dialog.remember_checkbox.setChecked(True)
+            dialog.keep_docx_button.clicked.emit()
+            self.assertTrue(window._converting_file)
+            self._wait_for_conversion(window)
+            self.assertEqual(list(window.last_outputs), ["docx"])
+            self.assertTrue(
+                (Path(self.tmp.name) / "sample_unicode.docx").is_file()
+            )
+            self.assertEqual(window.docx_choice, "docx")
+            controller._flush_save()
+            self.assertEqual(load_settings(self.settings_path).docx_choice, "docx")
+            self.pump(0.25)
+            self.assertFalse(dialog.isVisible())
+
+            window._select_format("docx")
+            with mock.patch.object(
+                window, "_show_docx_notice"
+            ) as notice_mock:
+                window.file_convert_button.clicked.emit()
+                notice_mock.assert_not_called()
+            self._wait_for_conversion(window)
+            self.assertEqual(list(window.last_outputs), ["docx"])
+
+        def test_converter_docx_remembered_odt_skips_notice(self):
+            controller = self.make_controller(docx_choice="odt")
+            window, _docx = self._choose_docx_for_conversion(controller)
+            window._select_format("docx")
+            with mock.patch.object(
+                window, "_show_docx_notice"
+            ) as notice_mock:
+                window.file_convert_button.clicked.emit()
+                notice_mock.assert_not_called()
+            self.assertEqual(window.format_combo.currentData(), "odt")
+            self._wait_for_conversion(window)
+            self.assertEqual(list(window.last_outputs), ["odt"])
+            self.assertTrue(
+                (Path(self.tmp.name) / "sample_unicode.odt").is_file()
+            )
 
         def test_m3_select_dropdown_is_menu_style_and_selects(self):
             controller = self.make_controller()
@@ -1144,13 +1293,13 @@ else:
                 popup,
                 Qt.MouseButton.LeftButton,
                 Qt.KeyboardModifier.NoModifier,
-                popup._row_rect(2).center().toPoint(),
+                popup._row_rect(1).center().toPoint(),
             )
             self.assertTrue(popup.isVisible())
             self.assertIsNotNone(combo._popup)
             self.pump(0.18)
-            self.assertEqual(combo.currentIndex(), 2)
-            self.assertEqual(combo.currentData(), "docx")
+            self.assertEqual(combo.currentIndex(), 1)
+            self.assertEqual(combo.currentData(), "odt")
             self.assertIsNone(combo._popup)
 
             combo.showPopup()
@@ -1161,8 +1310,8 @@ else:
             QTest.keyClick(popup, Qt.Key.Key_Return)
             self.assertTrue(popup.isVisible())
             self.pump(0.18)
-            self.assertEqual(combo.currentIndex(), 4)
-            self.assertEqual(combo.currentData(), "md")
+            self.assertEqual(combo.currentIndex(), 3)
+            self.assertEqual(combo.currentData(), "docx")
             self.assertIsNone(combo._popup)
 
         def test_hotkey_dropdowns_dismiss_outside_and_toggle_like_pill_menu(self):
@@ -1405,6 +1554,7 @@ else:
             self.assertTrue(report["classic_font_ok"])
             self.assertTrue(report["unicode_font_ok"])
             self.assertTrue(report["file_converter_ok"])
+            self.assertTrue(report["odt_converter_ok"])
             self.assertTrue(report["voice_ok"])
             self.assertEqual(report["sample"], "কো")
             self.assertEqual(report["classic_sample"], "Av")

@@ -5,7 +5,7 @@
 <h1 align="center">DAS Keyboard</h1>
 
 <p align="center">
-  <img alt="Version 1.0" src="https://img.shields.io/badge/version-1.6-6C5CE7?style=for-the-badge">
+  <img alt="Version 1.6" src="https://img.shields.io/badge/version-1.6-6C5CE7?style=for-the-badge">
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows11&logoColor=white">
   <img alt="Python 3.15" src="https://img.shields.io/badge/Python-3.15-3776AB?style=for-the-badge&logo=python&logoColor=white">
   <img alt="License AGPL-3.0-or-later" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-00A86B?style=for-the-badge">
@@ -22,7 +22,7 @@
 | ⌨️ | **Type Bengali anywhere.** Switch between Classic, Unicode and English modes with `Right Ctrl + 1`, `Right Ctrl + 2` and `Right Ctrl + 3`. |
 | 🪶 | **Floating toolbar.** A compact pill stays on top, never steals focus while you type and snaps neatly to the top of the screen. Drag it wherever you like. |
 | 🎙️ | **Offline voice typing.** Click the microphone or press `Ctrl + Win`, speak Bengali and DAS Keyboard types the recognized text into the focused app. The speech model runs on your PC. |
-| 🔁 | **Classic to Unicode converter.** Convert Classic ANSI text or convert PDF and Word files to Unicode PDF, DOCX, EPUB, Markdown or printable HTML. No browser or internet needed. |
+| 🔁 | **Classic to Unicode converter.** Convert Classic ANSI text or convert PDF and Word files to Unicode PDF, DOCX or OpenDocument Text (ODT). Word files become ODT by default. No browser or internet needed. |
 | 🗺️ | **Virtual layout viewer.** See every Classic and Unicode key at a glance. |
 | 🎨 | **Material 3 Light and Dark themes.** Switch the whole app between dark and light with one click. |
 | ⚙️ | **Settings that fit your workflow.** Change layout, voice and tool hotkeys, choose a theme, toggle launch on startup and open the About dialog from one place. |
@@ -60,7 +60,13 @@
   <img src="docs/screenshots/dark-converter-files.png" width="47%" alt="File converter in dark mode">
   <img src="docs/screenshots/light-converter-files.png" width="47%" alt="File converter in light mode">
 </p>
-<p align="center"><em>File conversion for PDF and Word documents.</em></p>
+<p align="center"><em>File conversion for PDF, Word and ODT documents. Word files become ODT by default.</em></p>
+
+<p align="center">
+  <img src="docs/screenshots/dark-converter-notice.png" width="47%" alt="DOCX output notice in dark mode">
+  <img src="docs/screenshots/light-converter-notice.png" width="47%" alt="DOCX output notice in light mode">
+</p>
+<p align="center"><em>DOCX output notice with Use ODT (Recommended), Keep DOCX and Remember my choice.</em></p>
 
 <table>
   <tr>
@@ -82,6 +88,8 @@
 1. **Pick a mode.** Click the pill badge or press a hotkey to switch between Classic, Unicode and English.
 2. **Type as usual.** Use your normal Bengali keyboard layout. Classic mode emits legacy ANSI codes for the bundled Sthiti font; Unicode mode types Unicode Bengali.
 3. **Use the extras.** Open the converter or layout viewer from the mode menu or with `Right Ctrl + 4` and `Right Ctrl + 5`. Click the microphone or press `Ctrl + Win` for offline voice typing. Open Settings with `Right Ctrl + 6` or the gear button for hotkeys, theme and startup options.
+
+Word files convert to OpenDocument Text (`.odt`) by default. Choosing Unicode Word (`.docx`) opens a Material 3 notice that explains the ODF benefits and offers Use ODT (Recommended), Keep DOCX and Remember my choice.
 
 ## Default shortcuts
 

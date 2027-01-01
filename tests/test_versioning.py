@@ -53,6 +53,8 @@ class VersioningTests(unittest.TestCase):
             self.assertIn(f'StringStruct("ProductVersion", "{version}")', text)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn(f"Version {version}.", readme)
+        self.assertIn(f'alt="Version {version}"', readme)
+        self.assertIn(f"badge/version-{version}-", readme)
 
 
 if __name__ == "__main__":

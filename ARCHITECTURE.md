@@ -26,7 +26,7 @@ interface, and a small set of external tools and packaging files.
 | `global_hook.py` | Win32 low-level keyboard hook and batched `SendInput` worker. |
 | `autostart.py` | `HKCU\...\Run` registration helpers. |
 | `single_instance.py` | Windows named mutex guard that exits a second app launch before any UI or hook starts. |
-| `converter_logic.py` | Forward text/PDF/DOCX conversion adapter around the bundled `ansi2unicode` submodule. |
+| `converter_logic.py` | Forward text and PDF/DOCX/ODT file conversion adapter around the bundled `ansi2unicode` submodule. |
 | `voice.py` | Offline Bengali microphone capture and TinyASR `bn` recognition. |
 | `paths.py` | Bundled resource path resolution for source and frozen builds. |
 | `theme.py` | Material 3 color schemes, typography, icons, elevation and tray icon helpers. |
@@ -39,13 +39,14 @@ interface, and a small set of external tools and packaging files.
 |---|---|
 | `motion.py` | Material 3 duration and easing tokens, cubic-bezier helpers and Windows reduced-motion detection. |
 | `buttons.py` | Logo, title icons, icon buttons, text/action buttons and filled buttons. |
-| `controls.py` | Material 3 switch, mode badge and connected button group. |
+| `controls.py` | Material 3 switch, checkbox, mode badge and connected button group. |
 | `select.py` | Material 3 exposed dropdown field and menu popup. |
 | `text_fields.py` | Material 3 outlined text editing field. |
 | `dialogs.py` | Frameless dialog shell and draggable title bar. |
 | `pill.py` | Floating toolbar pill and native dragging. |
 | `mode_menu.py` | Material 3 mode menu popup. |
 | `converter.py` | Classic to Unicode text converter and PDF/Word file converter window. |
+| `docx_notice.py` | Material 3 basic modal notice shown before keeping a Word document as DOCX. |
 | `layout_viewer.py` | Cached virtual keyboard layout viewer. |
 | `settings.py` | Settings window and hotkey/about rows. |
 | `about.py` | Material 3 About dialog. |
@@ -58,7 +59,7 @@ interface, and a small set of external tools and packaging files.
 - `assets/layouts/`: bundled runtime layout XML files; the app always loads these and does
   not check external layout folders.
 - `assets/das_bird.png`, `assets/das_keyboard.ico`: supplied bird branding.
-- `vendor/`: `ansi2unicode` separate repository mounted as the `vendor/ansi2unicode` git submodule (with Noto Serif Bengali W94 fonts and OFL license), TinyASR runtime/models (`vendor/tinyasr/`) and licenses. The installer registers both Sthiti and Noto Serif Bengali W94 per-user for other apps.
+- `vendor/`: `ansi2unicode` separate repository mounted as the `vendor/ansi2unicode` git submodule (with Noto Serif Bengali W94 fonts and OFL license), TinyASR runtime/models (`vendor/tinyasr/`) and licenses. The installer registers both Sthiti and Noto Serif Bengali W94 system-wide in `C:\Windows\Fonts` and links common office fonts to Noto Serif Bengali W94 for other apps; the uninstaller removes both families and the links.
 - `installer/`: installer and uninstaller logic, shared PySide6 Material 3 installer UI widgets and system-wide font registration plus office font-linking helpers.
 - `tests/`: unittest suite; run with `python -m unittest discover -s tests -v`.
 
@@ -72,7 +73,10 @@ interface, and a small set of external tools and packaging files.
 
 The converter runs text conversion synchronously with a 110 ms debounce. PDF/DOCX file
 conversion runs in a background thread, and the `vendor/ansi2unicode` submodule library and
-PyMuPDF load only when needed.
+PyMuPDF load only when needed. Word input defaults to ODT output, written as an ODF 1.2
+package with embedded W94 fonts. PDF, DOCX and ODT are the only output formats. Choosing
+Unicode Word for a DOCX file opens the Material 3 notice first; the Remember my choice
+checkbox stores `docx_choice` as `odt`, `docx` or empty (ask) in `settings.json`.
 
 Voice typing refreshes PortAudio and selects the default microphone through
 `sounddevice` at the start of each recording, so hot-plugged devices do not require an

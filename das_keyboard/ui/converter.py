@@ -23,6 +23,7 @@ from ..theme import Theme, bn_font, classic_font, m3_font, ui_font
 from .buttons import ActionButton, FilledButton
 from .controls import SegmentedControl
 from .dialogs import M3Dialog
+from .docx_notice import DocxNoticeDialog
 from .helpers import set_label_color
 from .select import M3ComboBox
 from .text_fields import OutlinedTextEdit
@@ -74,17 +75,22 @@ class _FilePickerRow(QWidget):
 class ConverterWindow(M3Dialog):
     _file_finished = Signal(dict)
     _file_failed = Signal(str)
+    docx_choice_changed = Signal(str)
 
     FILE_FORMATS = (
-        ("Match input format", None),
+        ("Automatic (DOCX to ODT)", None),
+        ("OpenDocument Text (.odt)", "odt"),
         ("Unicode PDF (.pdf)", "pdf"),
         ("Unicode Word (.docx)", "docx"),
-        ("EPUB e-book (.epub)", "epub"),
-        ("Markdown (.md)", "md"),
-        ("Printable HTML (.html)", "html"),
     )
 
-    def __init__(self, theme: Theme, parent=None) -> None:
+    def __init__(
+        self,
+        theme: Theme,
+        parent=None,
+        *,
+        docx_choice: str = "",
+    ) -> None:
         super().__init__(
             "Classic to Unicode Converter", theme, icon_name="swap", parent=parent
         )
@@ -96,6 +102,8 @@ class ConverterWindow(M3Dialog):
         self._output_custom = False
         self.output_dir = self._default_output_dir()
         self.last_outputs: dict[str, str] = {}
+        self.docx_choice = docx_choice if docx_choice in ("odt", "docx") else ""
+        self.docx_dialog: DocxNoticeDialog | None = None
         self.setFixedSize(600, 720)
 
         self.mode_tabs = SegmentedControl(
@@ -164,12 +172,16 @@ class ConverterWindow(M3Dialog):
             theme,
             self.files_page,
         )
+        self.file_picker.setToolTip("Convert PDF or DOCX files")
         self.output_picker = _FilePickerRow(
             "folder", "Output Folder", self.output_dir, theme, self.files_page
         )
 
         self.format_combo = M3ComboBox(
             theme, self.files_page, label="Output format"
+        )
+        self.format_combo.setToolTip(
+            "DOCX files convert to ODT by default. Choose DOCX to keep Word format."
         )
         for label, value in self.FILE_FORMATS:
             self.format_combo.addItem(label, value)
@@ -281,8 +293,18 @@ class ConverterWindow(M3Dialog):
         self.format_combo.set_theme(theme)
         self.file_convert_button.set_theme(theme)
         self.open_folder_button.set_theme(theme)
+        if self.docx_dialog is not None:
+            self.docx_dialog.set_theme(theme)
         self._apply_file_status_color()
         self.update()
+
+    def set_docx_choice(self, choice: str) -> None:
+        self.docx_choice = choice if choice in ("odt", "docx") else ""
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        if self.docx_dialog is not None and self.docx_dialog.isVisible():
+            self.docx_dialog.setGeometry(self.panel_rect().toRect())
 
     def _apply_file_status_color(self) -> None:
         color = (
@@ -370,19 +392,50 @@ class ConverterWindow(M3Dialog):
         self.output_dir = os.path.normpath(path)
         self.output_picker.set_value(self.output_dir)
 
-    def _start_file_conversion(self) -> None:
+    def _format_index(self, value: str) -> int:
+        for index in range(self.format_combo.count()):
+            if self.format_combo.itemData(index) == value:
+                return index
+        return -1
+
+    def _select_format(self, value: str) -> None:
+        index = self._format_index(value)
+        if index >= 0:
+            self.format_combo.setCurrentIndex(index)
+
+    def _show_docx_notice(self) -> None:
+        if self.docx_dialog is None:
+            self.docx_dialog = DocxNoticeDialog(self._theme, self)
+            self.docx_dialog.choice_made.connect(self._on_docx_notice_choice)
+        self.docx_dialog.setGeometry(self.panel_rect().toRect())
+        self.docx_dialog.set_theme(self._theme)
+        self.docx_dialog.reset()
+        self.docx_dialog.show()
+        self.docx_dialog.raise_()
+
+    def _on_docx_notice_choice(self, use_odt: bool, remember: bool) -> None:
         if self._converting_file:
             return
         source = self.selected_file
         if not source or not os.path.isfile(source):
             self._set_file_status("Choose a PDF or Word file first.", error=True)
             return
-        if not self.output_dir:
-            self.output_dir = self._default_output_dir()
-            self.output_picker.set_value(self.output_dir)
-        output_format = self.format_combo.currentData()
-        if not isinstance(output_format, str) or not output_format:
-            output_format = None
+        if remember:
+            choice = "odt" if use_odt else "docx"
+            self.docx_choice = choice
+            self.docx_choice_changed.emit(choice)
+        if use_odt:
+            self._select_format("odt")
+            output_format = "odt"
+        else:
+            output_format = "docx"
+        self._begin_file_conversion(source, output_format)
+
+    def _begin_file_conversion(
+        self, source: str, output_format: str | None
+    ) -> None:
+        if self._converting_file:
+            return
         self._converting_file = True
         self.file_convert_button.set_label("Converting...")
         self._set_file_status("Converting... This can take a while for large files.")
@@ -398,6 +451,28 @@ class ConverterWindow(M3Dialog):
         )
         self._file_thread = thread
         thread.start()
+
+    def _start_file_conversion(self) -> None:
+        if self._converting_file:
+            return
+        source = self.selected_file
+        if not source or not os.path.isfile(source):
+            self._set_file_status("Choose a PDF or Word file first.", error=True)
+            return
+        if not self.output_dir:
+            self.output_dir = self._default_output_dir()
+            self.output_picker.set_value(self.output_dir)
+        output_format = self.format_combo.currentData()
+        if not isinstance(output_format, str) or not output_format:
+            output_format = None
+        if source.lower().endswith(".docx") and output_format == "docx":
+            if self.docx_choice == "odt":
+                self._select_format("odt")
+                output_format = "odt"
+            elif self.docx_choice != "docx":
+                self._show_docx_notice()
+                return
+        self._begin_file_conversion(source, output_format)
 
     def _file_worker(
         self, source: str, output_dir: str, output_format: str | None, keep: str

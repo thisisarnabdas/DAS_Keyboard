@@ -8,6 +8,7 @@ from PySide6.QtCore import (
     QPointF,
     QPropertyAnimation,
     QRectF,
+    QSize,
     Qt,
     QVariantAnimation,
     Signal,
@@ -21,7 +22,7 @@ from PySide6.QtGui import (
     QPainterPath,
     QPen,
 )
-from PySide6.QtWidgets import QAbstractButton, QWidget
+from PySide6.QtWidgets import QAbstractButton, QSizePolicy, QWidget
 
 from ..theme import (
     SHAPE_SMALL,
@@ -241,6 +242,239 @@ class M3Switch(QAbstractButton):
         if focused:
             ring = track.adjusted(-3.5, -3.5, 3.5, 3.5)
             paint_focus_ring(painter, ring, ring.height() / 2.0, theme)
+        painter.end()
+
+
+class M3CheckBox(QAbstractButton):
+    """Material 3 checkbox with animated check mark and state layers.
+
+    Measurements follow the M3 Checkbox specs:
+    - Container: 18x18, 2dp rounded corners, 2dp outline when unselected
+    - Icon: 18dp check mark, on-primary when selected
+    - State layer: 40dp circle, 48dp minimum target height
+    - Label: body large, 48dp start offset
+    """
+
+    BOX = 18.0
+    BOX_RADIUS = 2.0
+    STATE_LAYER = 40.0
+    TARGET_H = 48.0
+    LABEL_OFFSET = 48.0
+
+    def __init__(
+        self,
+        text: str,
+        theme: Theme,
+        checked: bool = False,
+        parent=None,
+        *,
+        surface_attr: str = "surface_container_high",
+    ) -> None:
+        super().__init__(parent)
+        self._theme = theme
+        self._surface_attr = surface_attr
+        self._check = 1.0 if checked else 0.0
+        self._hover = 0.0
+        self._keyboard_focus = False
+        self._hover_anim = QPropertyAnimation(self, b"hoverProgress", self)
+        self._check_anim = QPropertyAnimation(self, b"checkProgress", self)
+        motion.configure_animation(
+            self._hover_anim,
+            motion.HOVER_DURATION,
+            motion.EASE_STANDARD_DECELERATE,
+            reduced_fade=True,
+        )
+        motion.configure_animation(
+            self._check_anim,
+            motion.SELECTION_DURATION,
+            motion.EASE_STANDARD,
+        )
+        self.setCheckable(True)
+        self.setChecked(checked)
+        self.setText(text)
+        self.setFixedHeight(int(self.TARGET_H))
+        self.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setAccessibleName(text)
+        self.pressed.connect(self.update)
+        self.released.connect(self.update)
+        self.toggled.connect(self._animate_check)
+
+    def setText(self, text: str) -> None:  # noqa: N802
+        super().setText(text)
+        if hasattr(self, "_theme"):
+            self.setAccessibleName(text)
+            self.updateGeometry()
+            self.update()
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        metrics = QFontMetricsF(m3_font("body_large"))
+        width = int(metrics.horizontalAdvance(self.text()) + self.LABEL_OFFSET + 16)
+        return QSize(max(120, width), int(self.TARGET_H))
+
+    def _get_hover(self) -> float:
+        return self._hover
+
+    def _set_hover(self, value: float) -> None:
+        self._hover = max(0.0, min(1.0, float(value)))
+        self.update()
+
+    hoverProgress = Property(float, _get_hover, _set_hover)
+
+    def _get_check(self) -> float:
+        return self._check
+
+    def _set_check(self, value: float) -> None:
+        self._check = max(0.0, min(1.0, float(value)))
+        self.update()
+
+    checkProgress = Property(float, _get_check, _set_check)
+
+    def _animate_hover(self, target: float) -> None:
+        if not self.isEnabled():
+            return
+        self._hover_anim.stop()
+        motion.configure_animation(
+            self._hover_anim,
+            motion.HOVER_DURATION,
+            motion.EASE_STANDARD_DECELERATE,
+            reduced_fade=True,
+        )
+        self._hover_anim.setStartValue(self._hover)
+        self._hover_anim.setEndValue(target)
+        self._hover_anim.start()
+
+    def _animate_check(self, checked: bool) -> None:
+        self._check_anim.stop()
+        target = 1.0 if checked else 0.0
+        if not motion.animations_enabled():
+            self._set_check(target)
+            return
+        motion.configure_animation(
+            self._check_anim,
+            motion.SELECTION_DURATION,
+            motion.EASE_STANDARD,
+        )
+        self._check_anim.setStartValue(self._check)
+        self._check_anim.setEndValue(target)
+        self._check_anim.start()
+
+    def set_theme(self, theme: Theme) -> None:
+        self._theme = theme
+        self.update()
+
+    def focusInEvent(self, event) -> None:  # noqa: N802
+        self._keyboard_focus = event.reason() in (
+            Qt.FocusReason.TabFocusReason,
+            Qt.FocusReason.BacktabFocusReason,
+            Qt.FocusReason.ShortcutFocusReason,
+        )
+        super().focusInEvent(event)
+        self.update()
+
+    def focusOutEvent(self, event) -> None:  # noqa: N802
+        self._keyboard_focus = False
+        super().focusOutEvent(event)
+        self.update()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
+        if event.key() in (
+            Qt.Key.Key_Space,
+            Qt.Key.Key_Return,
+            Qt.Key.Key_Enter,
+        ):
+            self.click()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def enterEvent(self, event) -> None:  # noqa: N802
+        self._animate_hover(1.0)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802
+        self._animate_hover(0.0)
+        super().leaveEvent(event)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        theme = self._theme
+        enabled = self.isEnabled()
+        center = QPointF(self.STATE_LAYER / 2.0, self.height() / 2.0)
+        radius = self.STATE_LAYER / 2.0
+        surface = QColor(getattr(theme, self._surface_attr))
+        weight = 0.0
+        if enabled:
+            if self.isDown() or self._keyboard_focus:
+                weight = 0.10
+            elif self._hover > 0.001:
+                weight = 0.08 * self._hover
+        if weight > 0.0:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(blend(surface, theme.on_surface, weight))
+            painter.drawEllipse(center, radius, radius)
+
+        box = QRectF(
+            center.x() - self.BOX / 2.0,
+            center.y() - self.BOX / 2.0,
+            self.BOX,
+            self.BOX,
+        )
+        t = self._check
+        if not enabled:
+            fill = blend(surface, theme.on_surface, 0.12)
+            outline = blend(surface, theme.on_surface, 0.38)
+            check_color = surface
+        else:
+            fill = blend(surface, theme.primary, t)
+            outline = blend(theme.on_surface_variant, theme.primary, t)
+            check_color = theme.on_primary
+
+        painter.setBrush(fill)
+        outline_width = 2.0 * (1.0 - t)
+        if outline_width > 0.05:
+            painter.setPen(QPen(outline, outline_width))
+        else:
+            painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawRoundedRect(box, self.BOX_RADIUS, self.BOX_RADIUS)
+
+        if t > 0.001:
+            painter.setOpacity(t if enabled else 0.38)
+            draw_icon(
+                painter,
+                "check",
+                box.adjusted(1.0, 1.0, -1.0, -1.0),
+                check_color,
+                2.6,
+            )
+            painter.setOpacity(1.0)
+
+        if self._keyboard_focus and enabled:
+            ring = box.adjusted(-3.5, -3.5, 3.5, 3.5)
+            paint_focus_ring(painter, ring, self.BOX_RADIUS + 3.5, theme)
+
+        painter.setFont(m3_font("body_large"))
+        if enabled:
+            text_color = theme.on_surface
+        else:
+            text_color = blend(surface, theme.on_surface, 0.38)
+        painter.setPen(text_color)
+        painter.drawText(
+            QRectF(
+                self.LABEL_OFFSET,
+                0.0,
+                max(0.0, self.width() - self.LABEL_OFFSET),
+                self.height(),
+            ),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            self.text(),
+        )
         painter.end()
 
 

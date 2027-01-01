@@ -598,11 +598,21 @@ class DASKeyboardApp:
     def show_converter(self) -> None:
         self.popup.hide()
         if self.converter_window is None:
-            self.converter_window = ConverterWindow(self.theme)
+            self.converter_window = ConverterWindow(
+                self.theme, docx_choice=self.settings.docx_choice
+            )
+            self.converter_window.docx_choice_changed.connect(
+                self._on_docx_choice_changed
+            )
             _center_on_screen(self.converter_window)
         else:
             self.converter_window.set_theme(self.theme)
+            self.converter_window.set_docx_choice(self.settings.docx_choice)
         self._present_window(self.converter_window)
+
+    def _on_docx_choice_changed(self, choice: str) -> None:
+        self.settings.docx_choice = choice if choice in ("odt", "docx") else ""
+        self._schedule_save()
 
     def show_layout_viewer(self) -> None:
         self.popup.hide()

@@ -42,6 +42,7 @@ class Settings:
     appearance: str = "dark"
     pill_x: int | None = None
     pill_y: int | None = None
+    docx_choice: str = ""
 
 
 def default_settings_path() -> Path:
@@ -109,6 +110,8 @@ def load_settings(path: str | os.PathLike[str]) -> Settings:
         value = _parse_int(data.get(name))
         if value is not None:
             setattr(settings, name, value)
+    if data.get("docx_choice") in ("odt", "docx"):
+        settings.docx_choice = data["docx_choice"]
     return settings
 
 

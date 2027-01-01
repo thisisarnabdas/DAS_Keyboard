@@ -98,9 +98,11 @@ class ConverterLogicTests(unittest.TestCase):
                 'w:cs="SutonnyMJ"/></w:rPr><w:t>wbwØ©avq</w:t>'
                 "</w:r></w:ins></w:p>",
             )
-            written = convert_file_ui(source, root / "out", output_format="md")
-            narrative = Path(written["md"]).read_text(encoding="utf-8")
-            self.assertIn("নির্দ্বিধায়", narrative)
+            written = convert_file_ui(source, root / "out")
+            self.assertEqual(list(written), ["odt"])
+            with zipfile.ZipFile(written["odt"]) as archive:
+                content = archive.read("content.xml").decode("utf-8")
+            self.assertIn("নির্দ্বিধায়", content)
 
     def test_pdf_output_includes_long_paragraphs_and_tables(self):
         import pymupdf
@@ -126,19 +128,23 @@ class ConverterLogicTests(unittest.TestCase):
             self.assertGreater(text.count("বাংলা"), 500)
             self.assertIn("নির্দ্বিধায়", text)
 
-    def test_file_conversion_docx_markdown_word_and_pdf(self):
+    def test_file_conversion_docx_odt_word_and_pdf(self):
         import pymupdf
 
         with tempfile.TemporaryDirectory(prefix="das_converter_") as tmp:
             root = Path(tmp)
             source = root / "sample.docx"
             make_sample_docx(source)
-            written = convert_file_ui(
-                source, root / "out", output_format="md", keep_words="DNA"
-            )
-            md = Path(written["md"]).read_text(encoding="utf-8")
-            self.assertIn("DNA", md)
-            self.assertIn("নির্দ্বিধায়", md)
+            written = convert_file_ui(source, root / "out", keep_words="DNA")
+            self.assertEqual(list(written), ["odt"])
+            with zipfile.ZipFile(written["odt"]) as archive:
+                content = archive.read("content.xml").decode("utf-8")
+            self.assertIn("DNA", content)
+            self.assertIn("নির্দ্বিধায়", content)
+
+            for removed in ("epub", "md", "html"):
+                with self.assertRaises(ValueError):
+                    convert_file_ui(source, root / "bad", output_format=removed)
 
             written = convert_file_ui(source, root / "out", output_format="docx")
             docx = Path(written["docx"])

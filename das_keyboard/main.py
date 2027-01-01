@@ -141,10 +141,27 @@ def run_self_test(report_path: str | None = None) -> int:
 
                 with pymupdf.open(written["pdf"]) as pdf:
                     pdf_text = "".join(page.get_text() for page in pdf)
+                odt_written = convert_file_ui(
+                    sample,
+                    temp_root / "odt_out",
+                    keep_words="DNA",
+                )
+                odt_ok = False
+                if list(odt_written) == ["odt"]:
+                    with zipfile.ZipFile(odt_written["odt"]) as odt:
+                        odt_xml = odt.read("content.xml").decode("utf-8")
+                        odt_ok = bool(
+                            odt.read("mimetype")
+                            == b"application/vnd.oasis.opendocument.text"
+                            and "DNA" in odt_xml
+                            and "নির্দ্বিধায়" in odt_xml
+                        )
+                report["odt_converter_ok"] = odt_ok
                 report["file_converter_ok"] = bool(
                     fonts_ok
                     and "DNA" in pdf_text
                     and "নির্দ্বিধায়" in pdf_text
+                    and odt_ok
                 )
         except Exception as exc:
             report["file_converter_ok"] = False

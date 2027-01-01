@@ -33,8 +33,9 @@ Run tests and static checks:
 
 ## Versioning and CI
 
-Both DAS Keyboard and `ansi2unicode` start at version 1.0. Each code change advances the version by one step:
+Both DAS Keyboard and `ansi2unicode` start at version 1.0. Each GitHub release advances the version by one step from the last published tag:
 1.0 -> 1.1 -> 1.2 -> ... -> 1.9 -> 2.0 -> 2.1 -> ... -> 2.9 -> 3.0.
+Multiple local changes that are pushed together count as one increment. For example, after published 1.1, several local changes still release as 1.2, never 1.5 or 1.7. Keep the local version at that next single-step value and never skip a version number.
 
 Documentation-only changes do not bump the version and do not trigger GitHub CI. Before committing a keyboard code change, run:
 
