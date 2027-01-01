@@ -17,11 +17,11 @@ VSVersionInfo(
           [
             StringStruct("CompanyName", "DAS"),
             StringStruct("FileDescription", "DAS Keyboard"),
-            StringStruct("FileVersion", "1.4.0.0"),
+            StringStruct("FileVersion", "1.5.0.0"),
             StringStruct("InternalName", "DAS Keyboard"),
             StringStruct("OriginalFilename", "DAS Keyboard.exe"),
             StringStruct("ProductName", "DAS Keyboard"),
-            StringStruct("ProductVersion", "1.4")
+            StringStruct("ProductVersion", "1.5")
           ]
         )
       ]
