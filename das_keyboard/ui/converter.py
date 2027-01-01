@@ -66,6 +66,23 @@ class _FilePickerRow(QWidget):
         )
         self.label.setToolTip(value)
 
+    def set_files(self, paths: list[str]) -> None:
+        if not paths:
+            self.set_value("No PDF or Word file selected")
+            return
+        if len(paths) == 1:
+            self.set_value(paths[0])
+            return
+        names = ", ".join(os.path.basename(path) for path in paths)
+        summary = f"{len(paths)} files selected: {names}"
+        metrics = QFontMetricsF(m3_font("body_medium"))
+        self.label.setText(
+            metrics.elidedText(summary, Qt.TextElideMode.ElideMiddle, 330)
+        )
+        self.label.setToolTip(
+            f"{len(paths)} files selected:\n" + "\n".join(paths)
+        )
+
     def set_theme(self, theme: Theme) -> None:
         self._theme = theme
         self.button.set_theme(theme)
@@ -73,6 +90,7 @@ class _FilePickerRow(QWidget):
 
 
 class ConverterWindow(M3Dialog):
+    _file_progress = Signal(str)
     _file_finished = Signal(dict)
     _file_failed = Signal(str)
     docx_choice_changed = Signal(str)
@@ -99,9 +117,12 @@ class ConverterWindow(M3Dialog):
         self._converting_file = False
         self._file_status_error = False
         self.selected_file = ""
+        self.selected_files: list[str] = []
         self._output_custom = False
         self.output_dir = self._default_output_dir()
         self.last_outputs: dict[str, str] = {}
+        self.last_output_files: list[str] = []
+        self.last_file_errors: list[tuple[str, str]] = []
         self.docx_choice = docx_choice if docx_choice in ("odt", "docx") else ""
         self.docx_dialog: DocxNoticeDialog | None = None
         self.setFixedSize(600, 720)
@@ -167,7 +188,7 @@ class ConverterWindow(M3Dialog):
 
         self.file_picker = _FilePickerRow(
             "file",
-            "Choose File",
+            "Choose Files",
             "No PDF or Word file selected",
             theme,
             self.files_page,
@@ -252,6 +273,7 @@ class ConverterWindow(M3Dialog):
         self.output_picker.clicked.connect(self._choose_output_dir)
         self.file_convert_button.clicked.connect(self._start_file_conversion)
         self.open_folder_button.clicked.connect(self._open_output_folder)
+        self._file_progress.connect(self._on_file_progress)
         self._file_finished.connect(self._on_file_finished)
         self._file_failed.connect(self._on_file_failed)
 
@@ -351,6 +373,16 @@ class ConverterWindow(M3Dialog):
     # ------------------------------------------------------------------
     # PDF / Word file conversion
     # ------------------------------------------------------------------
+    def _current_sources(self) -> list[str]:
+        if self.selected_files:
+            return list(self.selected_files)
+        if self.selected_file:
+            return [self.selected_file]
+        return []
+
+    def _idle_convert_label(self) -> str:
+        return "Convert Files" if len(self._current_sources()) > 1 else "Convert File"
+
     def _choose_file(self) -> None:
         if self._converting_file:
             return
@@ -359,25 +391,40 @@ class ConverterWindow(M3Dialog):
             if self.selected_file
             else os.path.expanduser("~")
         )
-        path, _filter = QFileDialog.getOpenFileName(
+        paths, _filter = QFileDialog.getOpenFileNames(
             self,
-            "Choose PDF or Word file",
+            "Choose PDF or Word files",
             start,
             "PDF or Word (*.pdf *.docx)",
         )
-        if not path:
+        if not paths:
             return
-        path = os.path.normpath(path)
-        if os.path.splitext(path)[1].lower() not in (".pdf", ".docx"):
-            self._set_file_status("Choose a .pdf or .docx file.", error=True)
+        selected: list[str] = []
+        seen: set[str] = set()
+        for raw_path in paths:
+            path = os.path.normpath(raw_path)
+            if os.path.splitext(path)[1].lower() not in (".pdf", ".docx"):
+                self._set_file_status("Choose .pdf or .docx files.", error=True)
+                return
+            if path not in seen:
+                seen.add(path)
+                selected.append(path)
+        if not selected:
             return
-        self.selected_file = path
-        self.file_picker.set_value(path)
+        self.selected_files = selected
+        self.selected_file = selected[0]
+        self.file_picker.set_files(selected)
         if not self._output_custom:
-            self.output_dir = os.path.dirname(path) or os.getcwd()
+            self.output_dir = os.path.dirname(selected[0]) or os.getcwd()
             self.output_picker.set_value(self.output_dir)
         self.format_combo.setCurrentIndex(0)
-        self._set_file_status("Choose Convert File to convert it to Unicode.")
+        self.file_convert_button.set_label(self._idle_convert_label())
+        if len(selected) == 1:
+            self._set_file_status("Choose Convert File to convert it to Unicode.")
+        else:
+            self._set_file_status(
+                f"{len(selected)} files selected. Choose Convert Files to convert them to Unicode."
+            )
 
     def _choose_output_dir(self) -> None:
         if self._converting_file:
@@ -416,9 +463,9 @@ class ConverterWindow(M3Dialog):
     def _on_docx_notice_choice(self, use_odt: bool, remember: bool) -> None:
         if self._converting_file:
             return
-        source = self.selected_file
-        if not source or not os.path.isfile(source):
-            self._set_file_status("Choose a PDF or Word file first.", error=True)
+        sources = self._current_sources()
+        if not sources or any(not os.path.isfile(path) for path in sources):
+            self._set_missing_files_error(sources)
             return
         if remember:
             choice = "odt" if use_odt else "docx"
@@ -429,20 +476,37 @@ class ConverterWindow(M3Dialog):
             output_format = "odt"
         else:
             output_format = "docx"
-        self._begin_file_conversion(source, output_format)
+        self._begin_file_conversion(sources, output_format)
+
+    def _set_missing_files_error(self, sources: list[str]) -> None:
+        if len(sources) <= 1:
+            self._set_file_status("Choose a PDF or Word file first.", error=True)
+        else:
+            self._set_file_status(
+                "Some selected files no longer exist. Choose files again.",
+                error=True,
+            )
 
     def _begin_file_conversion(
-        self, source: str, output_format: str | None
+        self, sources: list[str] | str, output_format: str | None
     ) -> None:
         if self._converting_file:
             return
+        if isinstance(sources, str):
+            sources = [sources]
+        selected = list(sources)
         self._converting_file = True
         self.file_convert_button.set_label("Converting...")
-        self._set_file_status("Converting... This can take a while for large files.")
+        if len(selected) == 1:
+            self._set_file_status(
+                "Converting... This can take a while for large files."
+            )
+        else:
+            self._set_file_status(f"Converting {len(selected)} files...")
         thread = threading.Thread(
             target=self._file_worker,
             args=(
-                source,
+                selected,
                 self.output_dir,
                 output_format,
                 self.keep_latin_edit.toPlainText(),
@@ -455,9 +519,9 @@ class ConverterWindow(M3Dialog):
     def _start_file_conversion(self) -> None:
         if self._converting_file:
             return
-        source = self.selected_file
-        if not source or not os.path.isfile(source):
-            self._set_file_status("Choose a PDF or Word file first.", error=True)
+        sources = self._current_sources()
+        if not sources or any(not os.path.isfile(path) for path in sources):
+            self._set_missing_files_error(sources)
             return
         if not self.output_dir:
             self.output_dir = self._default_output_dir()
@@ -465,26 +529,52 @@ class ConverterWindow(M3Dialog):
         output_format = self.format_combo.currentData()
         if not isinstance(output_format, str) or not output_format:
             output_format = None
-        if source.lower().endswith(".docx") and output_format == "docx":
+        if (
+            any(path.lower().endswith(".docx") for path in sources)
+            and output_format == "docx"
+        ):
             if self.docx_choice == "odt":
                 self._select_format("odt")
                 output_format = "odt"
             elif self.docx_choice != "docx":
                 self._show_docx_notice()
                 return
-        self._begin_file_conversion(source, output_format)
+        self._begin_file_conversion(sources, output_format)
 
     def _file_worker(
-        self, source: str, output_dir: str, output_format: str | None, keep: str
+        self,
+        sources: list[str],
+        output_dir: str,
+        output_format: str | None,
+        keep: str,
     ) -> None:
+        results: list[dict] = []
+        errors: list[dict] = []
+        total = len(sources)
         try:
-            written = convert_file_ui(
-                source,
-                output_dir,
-                output_format=output_format,
-                keep_words=keep,
-            )
-            self._file_finished.emit(dict(written))
+            for index, source in enumerate(sources, 1):
+                if total > 1:
+                    self._file_progress.emit(
+                        f"Converting {index} of {total}: {os.path.basename(source)}"
+                    )
+                try:
+                    written = convert_file_ui(
+                        source,
+                        output_dir,
+                        output_format=output_format,
+                        keep_words=keep,
+                    )
+                    results.append(
+                        {"source": source, "written": dict(written)}
+                    )
+                except Exception as exc:
+                    errors.append(
+                        {
+                            "source": source,
+                            "message": f"{type(exc).__name__}: {exc}",
+                        }
+                    )
+            self._file_finished.emit({"results": results, "errors": errors})
         except Exception as exc:
             self._file_failed.emit(f"{type(exc).__name__}: {exc}")
 
@@ -498,21 +588,80 @@ class ConverterWindow(M3Dialog):
             thread.join(timeout=1.0)
         self._file_thread = None
 
-    def _on_file_finished(self, written: dict) -> None:
+    def _on_file_progress(self, message: str) -> None:
+        if self._converting_file:
+            self._set_file_status(message)
+
+    @staticmethod
+    def _short_names(paths: list[str], limit: int = 3) -> str:
+        names = [os.path.basename(path) for path in paths if path]
+        preview = ", ".join(names[:limit])
+        if len(names) > limit:
+            preview += f", and {len(names) - limit} more"
+        return preview
+
+    def _on_file_finished(self, payload: dict) -> None:
         self._join_file_thread()
         self._converting_file = False
-        self.file_convert_button.set_label("Convert File")
-        self.last_outputs = dict(written)
-        names = ", ".join(os.path.basename(str(path)) for path in written.values())
-        if names:
-            self._set_file_status(f"Created: {names}")
+        self.file_convert_button.set_label(self._idle_convert_label())
+        results = list(payload.get("results", []))
+        errors = list(payload.get("errors", []))
+        self.last_file_errors = [
+            (str(item["source"]), str(item["message"])) for item in errors
+        ]
+        self.last_output_files = [
+            str(path)
+            for item in results
+            for path in item["written"].values()
+        ]
+        if len(results) == 1 and not errors:
+            self.last_outputs = dict(results[0]["written"])
         else:
-            self._set_file_status("Conversion finished.")
+            self.last_outputs = {
+                str(item["source"]): str(
+                    next(iter(item["written"].values()), "")
+                )
+                for item in results
+            }
+        total = len(results) + len(errors)
+        if not errors:
+            if len(results) == 1:
+                names = ", ".join(
+                    os.path.basename(path) for path in self.last_output_files
+                )
+                self._set_file_status(
+                    f"Created: {names}" if names else "Conversion finished."
+                )
+            else:
+                names = self._short_names(self.last_output_files)
+                self._set_file_status(
+                    f"Created {len(self.last_output_files)} files: {names}"
+                    if names
+                    else "Conversion finished."
+                )
+            return
+        failed_paths = [str(item["source"]) for item in errors]
+        failed = self._short_names(failed_paths)
+        if results:
+            self._set_file_status(
+                f"Converted {len(results)} of {total} files. Failed: {failed}",
+                error=True,
+            )
+            return
+        if total == 1:
+            self._set_file_status(
+                f"Conversion failed: {errors[0]['message']}", error=True
+            )
+        else:
+            self._set_file_status(
+                f"Conversion failed for {len(errors)} files: {failed}",
+                error=True,
+            )
 
     def _on_file_failed(self, message: str) -> None:
         self._join_file_thread()
         self._converting_file = False
-        self.file_convert_button.set_label("Convert File")
+        self.file_convert_button.set_label(self._idle_convert_label())
         self._set_file_status(f"Conversion failed: {message}", error=True)
 
     def _open_output_folder(self) -> None:

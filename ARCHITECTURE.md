@@ -73,10 +73,12 @@ interface, and a small set of external tools and packaging files.
 
 The converter runs text conversion synchronously with a 110 ms debounce. PDF/DOCX file
 conversion runs in a background thread, and the `vendor/ansi2unicode` submodule library and
-PyMuPDF load only when needed. Word input defaults to ODT output, written as an ODF 1.2
-package with embedded W94 fonts. PDF, DOCX and ODT are the only output formats. Choosing
-Unicode Word for a DOCX file opens the Material 3 notice first; the Remember my choice
-checkbox stores `docx_choice` as `odt`, `docx` or empty (ask) in `settings.json`.
+PyMuPDF load only when needed. The file picker accepts multiple files; the worker converts
+them one at a time and reports per-file progress plus partial failures. Word input defaults
+to ODT output, written as an ODF 1.2 package with embedded W94 fonts. PDF, DOCX and ODT are
+the only output formats. Choosing Unicode Word when a DOCX file is selected opens the
+Material 3 notice first; the Remember my choice checkbox stores `docx_choice` as `odt`,
+`docx` or empty (ask) in `settings.json`.
 
 Voice typing refreshes PortAudio and selects the default microphone through
 `sounddevice` at the start of each recording, so hot-plugged devices do not require an

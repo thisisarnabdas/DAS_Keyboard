@@ -13,7 +13,7 @@ import winreg
 from pathlib import Path
 
 APP_NAME = "DAS Keyboard"
-APP_VERSION = "1.6"
+APP_VERSION = "1.7"
 APP_PUBLISHER = "Arnab Das"
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\DASKeyboard"
 MARKER = ".das_keyboard_install"

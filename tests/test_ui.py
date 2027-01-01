@@ -1093,11 +1093,13 @@ else:
             out_dir = Path(self.tmp.name) / "out"
             with mock.patch.object(
                 tools_module.QFileDialog,
-                "getOpenFileName",
-                return_value=(str(docx), ""),
+                "getOpenFileNames",
+                return_value=([str(docx)], ""),
             ):
                 window.file_picker.button.clicked.emit()
             self.assertEqual(Path(window.selected_file), docx)
+            self.assertEqual([Path(path) for path in window.selected_files], [docx])
+            self.assertEqual(window.file_picker.button._label, "Choose Files")
             self.assertEqual(Path(window.output_picker.label.toolTip()), docx.parent)
             with mock.patch.object(
                 tools_module.QFileDialog,
@@ -1122,6 +1124,123 @@ else:
             self.assertTrue(window.file_status.text().startswith("Created:"))
             self.assertIn("sample_unicode.odt", window.file_status.text())
 
+        def test_converter_selects_and_converts_multiple_files(self):
+            from test_converter import make_sample_docx
+
+            controller = self.make_controller()
+            controller.show_converter()
+            self.pump(0.1)
+            window = controller.converter_window
+            window.mode_tabs.set_current("files")
+            window._switch_tab("files")
+            first = Path(self.tmp.name) / "first.docx"
+            second = Path(self.tmp.name) / "second.docx"
+            make_sample_docx(first, "wbwØ©avq")
+            make_sample_docx(second, "evsjv")
+            out_dir = Path(self.tmp.name) / "multi_out"
+            window._output_custom = True
+            window.output_dir = str(out_dir)
+            window.output_picker.set_value(window.output_dir)
+            with mock.patch.object(
+                tools_module.QFileDialog,
+                "getOpenFileNames",
+                return_value=([str(first), str(second)], ""),
+            ):
+                window.file_picker.button.clicked.emit()
+            self.assertEqual(window.selected_files, [str(first), str(second)])
+            self.assertEqual(Path(window.selected_file), first)
+            self.assertEqual(window.file_convert_button._label, "Convert Files")
+            self.assertIn("2 files selected", window.file_picker.label.toolTip())
+            self.assertIn("first.docx", window.file_picker.label.toolTip())
+            self.assertIn("second.docx", window.file_picker.label.toolTip())
+            self.assertIn("2 files selected", window.file_status.text())
+
+            window.file_convert_button.clicked.emit()
+            self.assertTrue(window._converting_file)
+            self._wait_for_conversion(window)
+            first_out = out_dir / "first_unicode.odt"
+            second_out = out_dir / "second_unicode.odt"
+            self.assertTrue(first_out.is_file())
+            self.assertTrue(second_out.is_file())
+            self.assertEqual(
+                window.last_output_files, [str(first_out), str(second_out)]
+            )
+            self.assertEqual(window.last_outputs[str(first)], str(first_out))
+            self.assertEqual(window.last_outputs[str(second)], str(second_out))
+            self.assertTrue(window.file_status.text().startswith("Created 2 files:"))
+            self.assertEqual(window.file_convert_button._label, "Convert Files")
+            with zipfile.ZipFile(first_out) as archive:
+                self.assertIn("নির্দ্বিধায়", archive.read("content.xml").decode("utf-8"))
+            with zipfile.ZipFile(second_out) as archive:
+                self.assertIn("বাংলা", archive.read("content.xml").decode("utf-8"))
+
+        def test_converter_multiple_files_reports_partial_failure(self):
+            from test_converter import make_sample_docx
+
+            controller = self.make_controller()
+            controller.show_converter()
+            self.pump(0.1)
+            window = controller.converter_window
+            window.mode_tabs.set_current("files")
+            window._switch_tab("files")
+            first = Path(self.tmp.name) / "good.docx"
+            second = Path(self.tmp.name) / "bad.docx"
+            make_sample_docx(first)
+            make_sample_docx(second)
+            out_dir = Path(self.tmp.name) / "partial_out"
+            window._output_custom = True
+            window.output_dir = str(out_dir)
+            window.output_picker.set_value(window.output_dir)
+            with mock.patch.object(
+                tools_module.QFileDialog,
+                "getOpenFileNames",
+                return_value=([str(first), str(second)], ""),
+            ):
+                window.file_picker.button.clicked.emit()
+            real_convert = tools_module.convert_file_ui
+
+            def flaky(source, *args, **kwargs):
+                if Path(source) == second:
+                    raise ValueError("boom")
+                return real_convert(source, *args, **kwargs)
+
+            with mock.patch.object(tools_module, "convert_file_ui", side_effect=flaky):
+                window.file_convert_button.clicked.emit()
+                self._wait_for_conversion(window)
+            self.assertTrue((out_dir / "good_unicode.odt").is_file())
+            self.assertFalse((out_dir / "bad_unicode.odt").exists())
+            self.assertEqual(window.last_file_errors, [(str(second), "ValueError: boom")])
+            self.assertEqual(
+                window.file_status.text(),
+                "Converted 1 of 2 files. Failed: bad.docx",
+            )
+            self.assertTrue(window._file_status_error)
+            self.assertEqual(window.file_convert_button._label, "Convert Files")
+
+        def test_converter_rejects_unsupported_extension_in_multi_select(self):
+            from test_converter import make_sample_docx
+
+            controller = self.make_controller()
+            controller.show_converter()
+            self.pump(0.1)
+            window = controller.converter_window
+            window.mode_tabs.set_current("files")
+            window._switch_tab("files")
+            docx = Path(self.tmp.name) / "valid.docx"
+            make_sample_docx(docx)
+            bad = Path(self.tmp.name) / "notes.txt"
+            bad.write_text("plain", encoding="utf-8")
+            with mock.patch.object(
+                tools_module.QFileDialog,
+                "getOpenFileNames",
+                return_value=([str(docx), str(bad)], ""),
+            ):
+                window.file_picker.button.clicked.emit()
+            self.assertEqual(window.selected_files, [])
+            self.assertEqual(window.selected_file, "")
+            self.assertEqual(window.file_status.text(), "Choose .pdf or .docx files.")
+            self.assertTrue(window._file_status_error)
+
         def _choose_docx_for_conversion(self, controller):
             from test_converter import make_sample_docx
 
@@ -1134,8 +1253,8 @@ else:
             make_sample_docx(docx)
             with mock.patch.object(
                 tools_module.QFileDialog,
-                "getOpenFileName",
-                return_value=(str(docx), ""),
+                "getOpenFileNames",
+                return_value=([str(docx)], ""),
             ):
                 window.file_picker.button.clicked.emit()
             self.assertEqual(Path(window.selected_file), docx)
