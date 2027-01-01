@@ -174,7 +174,7 @@ class _AboutRow(QWidget):
 
 class SettingsWindow(M3Dialog):
     launch_on_startup_changed = Signal(bool)
-    hotkeys_changed = Signal(str, str, str)
+    hotkeys_changed = Signal(str, str, str, str)
     appearance_changed = Signal(str)
     about_requested = Signal()
 
@@ -197,7 +197,8 @@ class SettingsWindow(M3Dialog):
         self.classic_row = _HotkeyRow("Classic Hotkey", "keyboard", theme, hotkeys.get("classic", "B"), self)
         self.unicode_row = _HotkeyRow("Unicode Hotkey", "keyboard", theme, hotkeys.get("unicode", "V"), self)
         self.english_row = _HotkeyRow("English Hotkey", "keyboard", theme, hotkeys.get("english", "E"), self)
-        for row in (self.classic_row, self.unicode_row, self.english_row):
+        self.voice_row = _HotkeyRow("Voice Typing Hotkey", "mic", theme, hotkeys.get("voice", "M"), self)
+        for row in (self.classic_row, self.unicode_row, self.english_row, self.voice_row):
             self.body.addWidget(row)
             row.changed.connect(self._emit_hotkeys)
 
@@ -285,6 +286,7 @@ class SettingsWindow(M3Dialog):
                 self.classic_row.letter(),
                 self.unicode_row.letter(),
                 self.english_row.letter(),
+                self.voice_row.letter(),
             )
 
     # State sync
@@ -295,6 +297,7 @@ class SettingsWindow(M3Dialog):
             self.classic_row.set_letter(hotkeys.get("classic", "B"))
             self.unicode_row.set_letter(hotkeys.get("unicode", "V"))
             self.english_row.set_letter(hotkeys.get("english", "E"))
+            self.voice_row.set_letter(hotkeys.get("voice", "M"))
             self.appearance_segment.set_current(getattr(settings, "appearance", "dark"))
         finally:
             self._syncing = False
@@ -305,6 +308,7 @@ class SettingsWindow(M3Dialog):
             self.classic_row.set_letter(hotkeys.get("classic", "B"))
             self.unicode_row.set_letter(hotkeys.get("unicode", "V"))
             self.english_row.set_letter(hotkeys.get("english", "E"))
+            self.voice_row.set_letter(hotkeys.get("voice", "M"))
         finally:
             self._syncing = False
 
@@ -328,6 +332,7 @@ class SettingsWindow(M3Dialog):
             self.classic_row.set_theme(theme)
             self.unicode_row.set_theme(theme)
             self.english_row.set_theme(theme)
+            self.voice_row.set_theme(theme)
             self.appearance_segment.set_theme(theme)
             self.about_row.set_theme(theme)
             self.startup_switch.set_theme(theme)

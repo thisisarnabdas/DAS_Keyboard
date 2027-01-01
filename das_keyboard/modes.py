@@ -32,6 +32,7 @@ DEFAULT_HOTKEYS = {
     "classic": "B",
     "unicode": "V",
     "english": "E",
+    "voice": "M",
 }
 
 

@@ -35,7 +35,7 @@ class HookModeTests(unittest.TestCase):
         self.hook = GlobalDASKEYHook(
             layouts=self.layouts,
             start_mode="english",
-            hotkeys={"classic": "B", "unicode": "V", "english": "E"},
+            hotkeys={"classic": "B", "unicode": "V", "english": "E", "voice": "M"},
             announce=False,
         )
 
@@ -120,9 +120,10 @@ class HookModeTests(unittest.TestCase):
         self.assertEqual(self.drain(), [])
 
     def test_custom_hotkeys_replace_defaults(self):
-        self.hook.set_hotkeys({"classic": "K", "unicode": "U", "english": "Q"})
-        # Old B is no longer a hotkey, so with Ctrl+Alt held it passes through.
+        self.hook.set_hotkeys({"classic": "K", "unicode": "U", "english": "Q", "voice": "W"})
+        # Old B and M are no longer hotkeys, so they pass through with Ctrl+Alt held.
         self.assertFalse(self.press(ord("B"), ctrl=True, alt=True))
+        self.assertFalse(self.press(ord("M"), ctrl=True, alt=True))
         self.assertEqual(self.hook.mode, "english")
         self.assertTrue(self.press(ord("U"), ctrl=True, alt=True))
         self.assertEqual(self.hook.mode, "unicode")
@@ -133,6 +134,26 @@ class HookModeTests(unittest.TestCase):
         self.assertTrue(self.press(ord("K"), ctrl=True, alt=True, down=False))
         self.assertTrue(self.press(ord("Q"), ctrl=True, alt=True))
         self.assertEqual(self.hook.mode, "english")
+        self.assertEqual(self.drain(), [("mode", "classic"), ("mode", "english")])
+        self.assertTrue(self.press(ord("Q"), ctrl=True, alt=True, down=False))
+        self.assertTrue(self.press(ord("W"), ctrl=True, alt=True))
+        self.assertEqual(self.hook.mode, "english")
+        self.assertEqual(self.drain(), [("voice", "toggle")])
+
+    def test_voice_hotkey_toggles_once_per_press_and_keeps_mode(self):
+        self.assertTrue(self.press(ord("M"), ctrl=True, alt=True))
+        self.assertEqual(self.drain(), [("voice", "toggle")])
+        self.assertEqual(self.hook.mode, "english")
+        # Auto-repeat key-downs must not retrigger voice.
+        self.assertTrue(self.press(ord("M"), ctrl=True, alt=True))
+        self.assertEqual(self.drain(), [])
+        self.assertTrue(self.press(ord("M"), ctrl=True, alt=True, down=False))
+        self.assertFalse(self.press(ord("M"), ctrl=True, alt=True, down=False))
+        self.assertEqual(self.drain(), [])
+        # Voice hotkey also requires Ctrl+Alt without Shift.
+        self.assertFalse(self.press(ord("M"), ctrl=True, alt=True, shift=True))
+        self.assertFalse(self.press(ord("M"), ctrl=True, alt=False))
+        self.assertEqual(self.drain(), [])
 
     def test_unicode_typing_swallows_keydown_and_keyup(self):
         self.hook.set_mode("unicode")

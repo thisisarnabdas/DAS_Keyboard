@@ -22,7 +22,7 @@ from .modes import (
 )
 
 APP_NAME = "DAS Keyboard"
-APP_VERSION = "1.0"
+APP_VERSION = "1.1"
 APP_ID = "DASKeyboard"
 
 
@@ -33,6 +33,7 @@ class Settings:
     hotkey_classic: str = "B"
     hotkey_unicode: str = "V"
     hotkey_english: str = "E"
+    hotkey_voice: str = "M"
     appearance: str = "dark"
     pill_x: int | None = None
     pill_y: int | None = None
@@ -84,6 +85,7 @@ def load_settings(path: str | os.PathLike[str]) -> Settings:
         ("hotkey_classic", DEFAULT_HOTKEYS["classic"]),
         ("hotkey_unicode", DEFAULT_HOTKEYS["unicode"]),
         ("hotkey_english", DEFAULT_HOTKEYS["english"]),
+        ("hotkey_voice", DEFAULT_HOTKEYS["voice"]),
     ):
         value = data.get(name)
         setattr(settings, name, value.upper() if _valid_letter(value) else default)
@@ -120,6 +122,7 @@ class Backend:
             "classic": self.settings.hotkey_classic,
             "unicode": self.settings.hotkey_unicode,
             "english": self.settings.hotkey_english,
+            "voice": self.settings.hotkey_voice,
         }
         self.hook = GlobalDASKEYHook(
             layouts=self.layouts,
@@ -149,8 +152,9 @@ class Backend:
         self.hook.set_mode(mode)
         return True
 
-    def drain_mode_events(self) -> str | None:
+    def drain_hook_events(self) -> tuple[str | None, bool]:
         latest: str | None = None
+        voice_toggle = False
         while True:
             try:
                 kind, value = self.hook.events.get_nowait()
@@ -158,22 +162,26 @@ class Backend:
                 break
             if kind == "mode":
                 latest = str(value)
-        return latest
+            elif kind == "voice":
+                voice_toggle = True
+        return latest, voice_toggle
 
-    def set_hotkeys(self, classic: str, unicode: str, english: str) -> bool:
-        letters = [classic.upper(), unicode.upper(), english.upper()]
-        if any(not _valid_letter(letter) for letter in letters) or len(set(letters)) != 3:
+    def set_hotkeys(self, classic: str, unicode: str, english: str, voice: str) -> bool:
+        letters = [classic.upper(), unicode.upper(), english.upper(), voice.upper()]
+        if any(not _valid_letter(letter) for letter in letters) or len(set(letters)) != 4:
             return False
         self.hotkeys.update(
             {
                 "classic": letters[0],
                 "unicode": letters[1],
                 "english": letters[2],
+                "voice": letters[3],
             }
         )
         self.settings.hotkey_classic = letters[0]
         self.settings.hotkey_unicode = letters[1]
         self.settings.hotkey_english = letters[2]
+        self.settings.hotkey_voice = letters[3]
         self.hook.set_hotkeys(self.hotkeys)
         return True
 

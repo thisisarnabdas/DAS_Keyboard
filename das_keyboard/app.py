@@ -269,7 +269,9 @@ class DASKeyboardApp:
     # Mode and appearance
     # ------------------------------------------------------------------
     def _drain_hook_events(self) -> None:
-        latest_mode = self.backend.drain_mode_events()
+        latest_mode, voice_toggle = self.backend.drain_hook_events()
+        if voice_toggle:
+            self.toggle_voice_typing()
         if latest_mode is not None and latest_mode != self.pill.mode():
             self._apply_mode_ui(latest_mode, save=True)
         self._drain_voice_events()
@@ -415,19 +417,19 @@ class DASKeyboardApp:
         self._theme_animation = animation
         animation.start()
 
-    def set_hotkeys(self, classic: str, unicode: str, english: str) -> bool:
-        if not self.backend.set_hotkeys(classic, unicode, english):
+    def set_hotkeys(self, classic: str, unicode: str, english: str, voice: str) -> bool:
+        if not self.backend.set_hotkeys(classic, unicode, english, voice):
             return False
         self._update_tray()
         self._schedule_save()
         return True
 
-    def _on_hotkeys_changed(self, classic: str, unicode: str, english: str) -> None:
-        if not self.set_hotkeys(classic, unicode, english):
+    def _on_hotkeys_changed(self, classic: str, unicode: str, english: str, voice: str) -> None:
+        if not self.set_hotkeys(classic, unicode, english, voice):
             QMessageBox.warning(
                 self.settings_window,
                 APP_NAME,
-                "Hotkeys must be three different letters.",
+                "Hotkeys must be four different letters.",
             )
             if self.settings_window is not None:
                 self.settings_window.set_hotkeys(self.hotkeys)

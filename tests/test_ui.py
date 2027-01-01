@@ -61,8 +61,13 @@ else:
             self.assertEqual(defaults.mode, "english")
             self.assertTrue(defaults.always_on_top)
             self.assertEqual(
-                (defaults.hotkey_classic, defaults.hotkey_unicode, defaults.hotkey_english),
-                ("B", "V", "E"),
+                (
+                    defaults.hotkey_classic,
+                    defaults.hotkey_unicode,
+                    defaults.hotkey_english,
+                    defaults.hotkey_voice,
+                ),
+                ("B", "V", "E", "M"),
             )
             self.assertEqual(defaults.appearance, "dark")
 
@@ -73,6 +78,7 @@ else:
                 hotkey_classic="K",
                 hotkey_unicode="U",
                 hotkey_english="Q",
+                hotkey_voice="W",
                 appearance="light",
                 pill_x=-100,
                 pill_y=50,
@@ -93,6 +99,7 @@ else:
                         "hotkey_classic": "BB",
                         "hotkey_unicode": "1",
                         "hotkey_english": "q",
+                        "hotkey_voice": "2",
                         "pill_x": True,
                         "pill_y": 2.5,
                     }
@@ -105,6 +112,7 @@ else:
             self.assertEqual(loaded.hotkey_classic, "B")
             self.assertEqual(loaded.hotkey_unicode, "V")
             self.assertEqual(loaded.hotkey_english, "Q")
+            self.assertEqual(loaded.hotkey_voice, "M")
             self.assertIsNone(loaded.pill_x)
             self.assertIsNone(loaded.pill_y)
 
@@ -753,22 +761,39 @@ else:
 
         def test_hotkeys_change_configures_hook_pill_and_settings(self):
             controller = self.make_controller()
-            self.assertTrue(controller.set_hotkeys("K", "U", "Q"))
-            self.assertEqual(controller.hotkeys, {"classic": "K", "unicode": "U", "english": "Q"})
+            self.assertTrue(controller.set_hotkeys("K", "U", "Q", "W"))
+            self.assertEqual(
+                controller.hotkeys,
+                {"classic": "K", "unicode": "U", "english": "Q", "voice": "W"},
+            )
             self.assertEqual(controller.hook._hotkey_map[ord("K")], "classic")
             self.assertEqual(controller.hook._hotkey_map[ord("U")], "unicode")
             self.assertEqual(controller.hook._hotkey_map[ord("Q")], "english")
+            self.assertEqual(controller.hook._hotkey_map[ord("W")], "voice")
             self.assertEqual(controller.settings.hotkey_classic, "K")
+            self.assertEqual(controller.settings.hotkey_voice, "W")
             controller.set_mode("unicode")
             self.pump(0.05)
             self.assertEqual(controller.pill.mode(), "unicode")
             self.assertFalse(hasattr(controller.pill, "hint"))
 
-            self.assertFalse(controller.set_hotkeys("K", "K", "E"))
-            self.assertEqual(controller.hotkeys, {"classic": "K", "unicode": "U", "english": "Q"})
-            self.assertFalse(controller.set_hotkeys("1", "V", "E"))
+            self.assertFalse(controller.set_hotkeys("K", "K", "E", "M"))
+            self.assertEqual(
+                controller.hotkeys,
+                {"classic": "K", "unicode": "U", "english": "Q", "voice": "W"},
+            )
+            self.assertFalse(controller.set_hotkeys("1", "V", "E", "M"))
+            self.assertFalse(controller.set_hotkeys("K", "U", "Q", "K"))
             controller._flush_save()
             self.assertEqual(load_settings(self.settings_path).hotkey_unicode, "U")
+            self.assertEqual(load_settings(self.settings_path).hotkey_voice, "W")
+
+        def test_voice_hotkey_event_toggles_voice_typing(self):
+            controller = self.make_controller()
+            with mock.patch.object(controller, "toggle_voice_typing") as toggle:
+                controller.hook.events.put(("voice", "toggle"))
+                controller._drain_hook_events()
+                toggle.assert_called_once()
 
         # Tray, minimize and close behavior
         def test_minimize_button_hides_pill_to_tray_and_tray_restores(self):
@@ -1104,7 +1129,12 @@ else:
             controller.show_settings()
             self.pump(0.3)
             window = controller.settings_window
-            for row in (window.classic_row, window.unicode_row, window.english_row):
+            for row in (
+                window.classic_row,
+                window.unicode_row,
+                window.english_row,
+                window.voice_row,
+            ):
                 combo = row.combo
                 combo.showPopup()
                 self.pump(0.05)
@@ -1204,6 +1234,7 @@ else:
             self.assertEqual(window.classic_row.letter(), "B")
             self.assertEqual(window.unicode_row.letter(), "V")
             self.assertEqual(window.english_row.letter(), "E")
+            self.assertEqual(window.voice_row.letter(), "M")
 
             self.assertFalse(hasattr(window, "opacity_slider"))
             self.assertEqual(window.appearance_segment.current(), "dark")
@@ -1214,12 +1245,20 @@ else:
             self.assertEqual(controller.hotkeys["classic"], "K")
             self.assertEqual(window.classic_row.letter(), "K")
 
+            window.voice_row.combo.setCurrentText("W")
+            self.pump(0.05)
+            self.assertEqual(controller.hotkeys["voice"], "W")
+            self.assertEqual(window.voice_row.letter(), "W")
+
             # Conflict is rejected and the combo reverts.
             with mock.patch.object(QMessageBox, "warning") as warning:
                 window.unicode_row.combo.setCurrentText("K")
                 self.pump(0.08)
             self.assertEqual(warning.call_count, 1)
-            self.assertEqual(controller.hotkeys, {"classic": "K", "unicode": "V", "english": "E"})
+            self.assertEqual(
+                controller.hotkeys,
+                {"classic": "K", "unicode": "V", "english": "E", "voice": "W"},
+            )
             self.assertEqual(window.unicode_row.letter(), "V")
 
         def test_about_dialog_is_minimal_m3_dialog(self):

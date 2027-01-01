@@ -284,16 +284,16 @@ class GlobalDASKEYHook:
 
     def set_hotkeys(self, hotkeys: dict, *, post: bool = False) -> None:
         merged = dict(DEFAULT_HOTKEYS)
-        for key in ("classic", "unicode", "english"):
+        for key in ("classic", "unicode", "english", "voice"):
             value = hotkeys.get(key) if hotkeys else None
             if isinstance(value, str) and len(value) == 1 and value.isalpha():
                 merged[key] = value.upper()
         self._hotkeys = merged
         mapping: dict[int, str] = {}
-        for mode in ("classic", "unicode", "english"):
-            letter = merged.get(mode)
+        for target in ("classic", "unicode", "english", "voice"):
+            letter = merged.get(target)
             if letter:
-                mapping[ord(letter)] = mode
+                mapping[ord(letter)] = target
         self._hotkey_map = mapping
         self._hotkey_vks = frozenset(mapping)
 
@@ -461,14 +461,17 @@ class GlobalDASKEYHook:
 
         ctrl, alt, shift = self._modifier_state(kbd)
 
-        # Ctrl+Alt+B / V / E switch directly to Classic, Unicode or English.
+        # Ctrl+Alt+B / V / E switch modes; Ctrl+Alt+M toggles voice typing.
         if ctrl and alt and not shift and vk in self._hotkey_map:
             if not self._hotkey_held:
                 self._hotkey_held = True
-                target_mode = self._hotkey_map[vk]
-                self.set_mode(target_mode)
-                if self._announce and self._out_queue is not None:
-                    self._out_queue.put(("status", target_mode))
+                target = self._hotkey_map[vk]
+                if target == "voice":
+                    self.events.put(("voice", "toggle"))
+                else:
+                    self.set_mode(target)
+                    if self._announce and self._out_queue is not None:
+                        self._out_queue.put(("status", target))
             self._swallowed_vks.add(vk)
             return True
 
